@@ -1,0 +1,3046 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<!-- Sistema interno: não deve aparecer em busca. Robô nenhum faz login, então
+     o que ficava indexável era só a tela de entrada — mas não custa fechar. -->
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Sistema de reservas de equipamentos — Varioskan Lux, fluxos laminares e termocicladores (ICB II, sala 246A).">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#232320" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Varioskan">
+<meta name="format-detection" content="telephone=no">
+<title>Varioskan Lux — Reservas</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%236C3FC5'/><text y='72' x='50' text-anchor='middle' font-family='system-ui' font-weight='800' font-size='52' fill='white'>VL</text></svg>">
+<!-- Começa a resolver DNS e TLS destes domínios enquanto o HTML é lido -->
+<link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+<link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+<link rel="dns-prefetch" href="https://www.gstatic.com">
+
+<script defer src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<style>
+:root{
+  --purple:#6C3FC5;--purple-dark:#4B2A8C;--purple-light:#EDE8F9;
+  /* Roxo de TEXTO sobre fundo roxo-claro. É um token separado de
+     --purple-dark porque no modo escuro os dois precisam ir para lados
+     opostos: o fundo roxo-claro vira escuro, então o texto tem de
+     clarear, enquanto --purple-dark continua sendo fundo de botão com
+     letra branca por cima. */
+  --purple-ink:#4B2A8C;
+  --teal:#0E9E8E;--teal-light:#E0F5F3;
+  --amber:#BA7517;--amber-light:#FAEEDA;
+  --red:#E24B4A;--red-light:#FCEBEB;
+  --green:#639922;--green-light:#EAF3DE;
+  --bg:#fff;--bg2:#f7f7f5;--bg3:#f0efe9;
+  --border:rgba(0,0,0,.10);--border2:rgba(0,0,0,.18);
+  --text:#1a1a18;--text2:#5a5a56;--text3:#6f6e69;
+  --radius:12px;--radius-sm:8px;--radius-lg:16px;
+  --shadow-sm:0 1px 2px rgba(0,0,0,.04);
+  --shadow-md:0 4px 16px rgba(0,0,0,.08);
+  --shadow-lg:0 -4px 40px rgba(0,0,0,.16);
+  --font:-apple-system,BlinkMacSystemFont,'SF Pro Text','Inter',system-ui,'Segoe UI',Roboto,sans-serif;
+  --sp1:4px;--sp2:8px;--sp3:12px;--sp4:16px;--sp5:20px;--sp6:24px;--sp8:32px;
+  --fs-caption:12px;--fs-footnote:13px;--fs-subhead:14px;--fs-body:15px;--fs-headline:16px;--fs-title:20px;
+  --ease:cubic-bezier(.32,.72,0,1);--dur:.34s;--dur-fast:.18s;--tap:44px;
+}
+@media(prefers-color-scheme:dark){:root{
+  --bg:#232320;--bg2:#2d2d2a;--bg3:#181816;
+  --border:rgba(255,255,255,.12);--border2:rgba(255,255,255,.22);
+  --text:#f0efe9;--text2:#c0bfb8;--text3:#96958e;
+  --purple-light:#2a1f4a;--amber-light:#3a2406;--red-light:#3a0c0c;
+  --purple-ink:#C6B3F2;
+}}
+*{box-sizing:border-box;margin:0;padding:0}
+.icon-sprite{position:absolute;width:0;height:0;overflow:hidden}
+.ico{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;vertical-align:-2px}
+.ico-xs{width:11px;height:11px;stroke-width:2.2;vertical-align:-1px}
+.ico-sm{width:12px;height:12px;vertical-align:-1px}
+.ico-lg{width:17px;height:17px;vertical-align:-3px}
+body{font-family:var(--font);font-size:var(--fs-subhead);color:var(--text);background:var(--bg3);min-height:100vh;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;letter-spacing:-.01em;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+button,.btn,.period-pill,.type-btn,.nav-tab,.tg-cell,.eq-sel-btn{touch-action:manipulation}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+@supports(padding:max(0px)){
+  .topbar{padding-top:env(safe-area-inset-top)}
+  .modal-foot{padding-bottom:max(var(--sp3),env(safe-area-inset-bottom))}
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Layout */
+.topbar{background:color-mix(in srgb,var(--bg) 82%,transparent);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);
+  border-bottom:.5px solid var(--border);padding:0 var(--sp5);min-height:52px;display:flex;align-items:center;gap:var(--sp3);position:sticky;top:0;z-index:50}
+@supports not (backdrop-filter:blur(1px)){ .topbar{background:var(--bg)} }
+.logo-box{width:30px;height:30px;border-radius:8px;background:var(--purple);display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;font-weight:800;flex-shrink:0}
+.topbar-logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px}
+.topbar-user{display:flex;align-items:center;gap:8px;padding:5px 10px;border:.5px solid var(--border2);border-radius:20px;cursor:pointer;font-size:13px;background:var(--bg2)}
+.avatar{width:24px;height:24px;border-radius:50%;background:var(--purple-light);color:var(--purple-ink);font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.avatar.admin{background:var(--amber-light);color:var(--amber)}
+.nav-tabs{background:var(--bg);border-bottom:.5px solid var(--border);display:flex;padding:0 20px;overflow-x:auto;scrollbar-width:none}
+.nav-tabs::-webkit-scrollbar{display:none}
+.nav-tab{padding:12px 14px;font-size:13px;cursor:pointer;border-bottom:2px solid transparent;color:var(--text2);white-space:nowrap;transition:color .15s}
+.nav-tab.active{color:var(--purple);border-bottom-color:var(--purple);font-weight:500}
+.main{padding:20px;max-width:1100px;margin:0 auto;width:100%}
+.panel{display:none}.panel.active{display:block}
+
+/* Cards / Buttons / Forms */
+.card{background:var(--bg);border:.5px solid var(--border);border-radius:var(--radius);padding:18px;margin-bottom:12px;box-shadow:var(--shadow-sm)}
+#offline-bar{position:fixed;top:0;left:0;right:0;z-index:500;background:var(--amber);color:#fff;font-size:var(--fs-caption);
+  font-weight:500;text-align:center;padding:7px 12px;padding-top:max(7px,env(safe-area-inset-top))}
+/* Caixa de marcar com rótulo ao lado.
+   Sem isto o checkbox herda a largura cheia dos campos de formulário,
+   estica pela linha inteira e joga o texto para a direita, como se
+   fossem duas coisas diferentes em vez de um rótulo e a sua caixa. */
+.overnight-toggle{justify-content:flex-start}
+.overnight-toggle input[type=checkbox]{width:auto;min-width:0;flex:none;margin:0}
+.overnight-toggle .ico{flex:none}
+
+/* Aviso de leitura recusada. Fica na tela até recarregar a página, ao
+   contrário do toast, que some em dois segundos: isto não é um aviso de
+   passagem, é um estado em que o sistema está e que não se corrige
+   sozinho. */
+#falha-leitura{position:fixed;top:0;left:0;right:0;z-index:600;background:var(--red);
+  color:#fff;font-size:var(--fs-caption);line-height:1.45;padding:9px 14px;
+  padding-top:max(9px,env(safe-area-inset-top));text-align:center}
+#falha-leitura b{font-weight:700}
+#falha-leitura .det{opacity:.85;font-size:11px;display:block;margin-top:2px}
+.toast-wrap{position:fixed;left:0;right:0;bottom:max(var(--sp5),env(safe-area-inset-bottom));display:flex;justify-content:center;
+  z-index:400;pointer-events:none;padding:0 var(--sp4)}
+.toast{display:flex;align-items:center;gap:var(--sp2);background:var(--text);color:var(--bg);padding:11px 16px;border-radius:22px;
+  font-size:var(--fs-footnote);font-weight:500;box-shadow:var(--shadow-md);animation:toastIn var(--dur) var(--ease);max-width:min(92vw,420px)}
+.toast.out{animation:toastOut var(--dur-fast) ease-in forwards}
+@keyframes toastIn{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes toastOut{to{opacity:0;transform:translateY(8px)}}
+.empty-state{text-align:center;padding:var(--sp8) var(--sp4);color:var(--text2);font-size:var(--fs-footnote);line-height:1.5}
+.field-hint{font-size:11px;color:var(--text3);line-height:1.45;margin-top:2px}
+.btn{display:inline-flex;align-items:center;gap:5px;padding:7px 14px;border-radius:var(--radius-sm);font-size:13px;font-weight:500;cursor:pointer;border:.5px solid var(--border2);background:var(--bg);color:var(--text);transition:background .1s}
+.btn:hover{background:var(--bg2)}
+.btn:disabled{opacity:.4;cursor:not-allowed;pointer-events:none}
+.btn:active{transform:scale(.97)}
+.btn:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--purple);outline-offset:1px}
+.btn-icon{width:32px;height:32px;padding:0;justify-content:center}
+@media (pointer: coarse){
+  .btn{min-height:var(--tap);padding-left:var(--sp4);padding-right:var(--sp4)}
+  .btn-sm{min-height:38px}
+  .btn-icon{width:var(--tap);height:var(--tap)}
+  .nav-tab,.eq-sel-btn{min-height:var(--tap)}
+}
+.btn-primary{background:var(--purple);color:#fff;border-color:var(--purple-dark)}.btn-primary:hover{background:var(--purple-dark)}
+.btn-danger{background:var(--red-light);color:var(--red);border-color:var(--red)}
+.btn-sm{padding:5px 10px;font-size:12px}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}
+.field label{font-size:12px;font-weight:600;color:var(--text)}
+input,select,textarea{width:100%;padding:8px 10px;border:.5px solid var(--border2);border-radius:var(--radius-sm);background:var(--bg2);color:var(--text);font-size:13px;font-family:var(--font);-webkit-text-fill-color:var(--text)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--purple)}
+input[readonly]{background:var(--bg3);-webkit-text-fill-color:var(--text2);cursor:default}
+select option{background:var(--bg2);color:var(--text)}
+textarea{resize:vertical;min-height:60px}
+
+/* ── Grade de horas: 7 dias em coluna, 24 horas em linha ──────
+   O cabeçalho e a coluna das horas ficam fixos enquanto se rola, porque
+   24 linhas não cabem na tela e sem isso a pessoa perde a referência de
+   que dia e que hora está olhando. */
+.timeline-wrap{overflow:auto;max-height:min(70vh,660px);margin-bottom:16px;
+  border:.5px solid var(--border);border-radius:var(--radius);
+  overscroll-behavior:contain}
+.timeline-grid{display:grid;overflow:hidden;min-width:700px}
+.tg-header{background:var(--bg2);border-bottom:.5px solid var(--border);
+  display:flex;align-items:center;position:sticky;top:0;z-index:5}
+.tg-time-col{width:72px;flex-shrink:0;font-size:11px;font-weight:600;color:var(--text2);
+  padding:6px 8px;text-align:right;position:sticky;left:0;background:var(--bg2);z-index:1}
+.tg-day-header{flex:1;text-align:center;padding:6px 4px;font-size:11px;font-weight:600;
+  color:var(--text2);border-left:.5px solid var(--border);cursor:pointer;transition:background .1s}
+.tg-day-header:hover{background:var(--purple-light);color:var(--purple-ink)}
+.tg-day-header.fds{color:var(--text3)}
+.tg-day-header.today-col{background:var(--purple-light);color:var(--purple-ink)}
+.tg-row{display:flex;align-items:stretch;border-top:.5px solid var(--border);min-height:28px}
+.tg-hour-label{width:72px;flex-shrink:0;font-size:11px;color:var(--text3);padding:4px 8px;
+  text-align:right;display:flex;align-items:center;justify-content:flex-end;
+  border-right:.5px solid var(--border);position:sticky;left:0;background:var(--bg);z-index:2}
+.tg-cell{flex:1;border-left:.5px solid var(--border);cursor:pointer;position:relative;
+  min-height:28px;padding:1px 3px;display:flex;flex-direction:column;
+  justify-content:center;overflow:hidden}
+.tg-cell.fds{background:var(--bg3)}
+.tg-cell:not(.occupied):hover{background:var(--purple-light)}
+
+/* Seleção do arrasto. Vermelho onde já tem reserva: o arrasto continua,
+   mas dá para ver antes de soltar que aquele trecho não vai passar. */
+.tg-cell.tg-sel{background:color-mix(in srgb,var(--purple) 22%,transparent)}
+.tg-cell.tg-sel-conflito{background:color-mix(in srgb,var(--red) 30%,transparent)}
+
+/* ── Reserva na grade ──────────────────────────────────────────
+   Cada hora ocupada pinta a sua própria célula. A barra lateral e as
+   bordas de início e fim são box-shadow para dentro, não border: borda de
+   verdade entraria na largura da célula, e as colunas das linhas com
+   reserva ficariam alguns pixels fora de alinho com as linhas vazias. */
+.tg-cell.occupied{background:color-mix(in srgb,var(--ev-cor) 15%,transparent);
+  box-shadow:inset 3px 0 0 var(--ev-cor)}
+.tg-cell.bk-exp{--ev-cor:var(--purple)}
+.tg-cell.bk-manut{--ev-cor:var(--amber)}
+.tg-cell.bk-pending{--ev-cor:var(--red)}
+.tg-cell.occupied.tg-ini{box-shadow:inset 3px 0 0 var(--ev-cor),inset 0 1px 0 var(--ev-cor)}
+.tg-cell.occupied.tg-fim{box-shadow:inset 3px 0 0 var(--ev-cor),inset 0 -1px 0 var(--ev-cor)}
+.tg-cell.occupied.tg-ini.tg-fim{box-shadow:inset 3px 0 0 var(--ev-cor),
+  inset 0 1px 0 var(--ev-cor),inset 0 -1px 0 var(--ev-cor)}
+
+/* Não confirmada: hachurada em vez de lisa. É listra, e não borda
+   tracejada, pelo mesmo motivo acima — não mexe no tamanho da célula.
+
+   O seletor repete .occupied de propósito. Escrito só como
+   .tg-cell.bk-pending ele teria o MESMO peso da regra de cima e só
+   valeria por estar depois dela no arquivo; com .occupied no meio ele
+   pesa mais e ganha onde quer que esteja. É essa a diferença que faltou
+   no LBEA: lá a regra da reserva pendente tinha o mesmo peso da geral,
+   numa edição qualquer foi parar antes dela, e pendente e confirmada
+   ficaram idênticas na tela por meses sem ninguém notar. Quem garante
+   que isso não se repete aqui é o testes-tela.js, que mede a cor
+   desenhada — ler o CSS não teria pego aquele defeito. */
+.tg-cell.occupied.bk-pending{background:repeating-linear-gradient(135deg,
+  color-mix(in srgb,var(--red) 24%,transparent) 0 5px,
+  color-mix(in srgb,var(--red) 7%,transparent) 5px 10px)}
+
+/* Marca da hora atual, na coluna de hoje */
+.tg-cell.tg-agora::after{content:'';position:absolute;left:0;right:0;top:0;
+  height:2px;background:var(--red);z-index:3;pointer-events:none}
+
+.tg-rotulo{font-size:10px;line-height:1.25;color:var(--text);cursor:pointer;overflow:hidden}
+.tg-rotulo strong{font-weight:600;display:block;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tg-faixa{display:block;opacity:.65;font-size:9.5px;white-space:nowrap}
+
+/* ── Alternador de visão ──────────────────────────────────────── */
+.vis-switch{display:inline-flex;gap:2px;padding:2px;margin-bottom:12px;
+  background:var(--bg3);border-radius:var(--radius-sm)}
+.vis-btn{font-size:12px;font-weight:600;color:var(--text2);padding:6px 11px;
+  border-radius:6px;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:5px}
+.vis-btn.active{background:var(--bg);color:var(--purple-ink);box-shadow:var(--shadow-sm)}
+
+/* ── Visão geral: equipamentos nas linhas, dias nas colunas ────
+   Vinda do sistema do LBEA, onde é a visão mais usada. A coluna dos nomes
+   fica fixa à esquerda para o nome não sumir ao rolar na horizontal. */
+/* As linhas da grade são o fundo aparecendo pelo vão de 1px entre as
+   células. Com --border, que é 10% de preto, o vão sumia entre duas
+   células brancas e as linhas de equipamento pareciam fundidas numa só;
+   --border2, 18%, separa sem pesar. */
+.grade-eq{overflow:auto;margin-bottom:10px;border:.5px solid var(--border2);
+  border-radius:var(--radius);background:var(--border2);overscroll-behavior:contain;
+  display:flex;flex-direction:column;gap:1px}
+.ge-linha{display:grid;gap:1px;background:var(--border2);min-width:640px}
+.ge-cab{position:sticky;top:0;z-index:3}
+.ge-cab .ge-cel,.ge-cab .ge-nome{background:var(--bg2);font-size:11px;font-weight:600;
+  color:var(--text2);text-transform:uppercase;letter-spacing:.4px;
+  padding:7px 4px;text-align:center;min-height:0;display:block}
+.ge-cab .ge-cel.hoje{color:var(--purple-ink)}
+/* O nome encosta no topo da linha, e não no meio dela: as reservas do dia
+   começam no topo da célula, e com o nome centralizado uma linha alta
+   (muitas reservas num dia) deixava o nome na altura do terceiro chip,
+   parecendo pertencer à linha de baixo. */
+.ge-nome{background:var(--bg);padding:8px 9px;font-size:12px;font-weight:500;
+  display:flex;align-items:flex-start;gap:6px;position:sticky;left:0;z-index:2;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.ge-nome:hover{background:var(--bg2);color:var(--purple-ink)}
+.ge-nome .ge-ponto{width:7px;height:7px;border-radius:2px;flex:none;
+  background:var(--ge-cor);margin-top:4px}
+.ge-nome .ge-rot{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ge-cel{background:var(--bg);padding:3px;min-height:40px;cursor:pointer;
+  display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.ge-cel:hover{background:var(--bg2)}
+.ge-cel.hoje{background:var(--purple-light)}
+.ge-cel.fds{background:var(--bg3)}
+/* Equipamento sem nenhuma reserva na semana: só o nome esmaece, e esmaece
+   pela COR do texto, não por opacity. Com opacity o fundo da grade
+   atravessava o branco da célula e a linha ficava cinza, parecendo
+   desativada em vez de apenas livre. */
+.ge-vazio .ge-nome{color:var(--text3);font-weight:400}
+.ge-vazio .ge-ponto{opacity:.45}
+
+.ge-chip{font-size:10.5px;line-height:1.5;padding:0 4px 0 5px;border-radius:2px;
+  color:var(--text);border-left:3px solid var(--ev-cor,var(--text3));
+  background:color-mix(in srgb,var(--ev-cor,var(--text3)) 14%,transparent);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ge-chip.pend{border-left-style:dashed}
+.ge-chip.manut{font-style:italic}
+.ge-mais{font-size:9.5px;color:var(--text3);padding-left:5px}
+
+/* Tela estreita: o primeiro nome não cabe em ~45px, então a célula vira
+   indicador de ocupação — um ponto, e o número quando há mais de uma.
+   Um toque abre o dia naquele equipamento e mostra quem é. */
+.ge-marca{display:flex;align-items:center;justify-content:center;gap:4px;
+  height:100%;min-height:32px;font-size:11px;font-weight:600;color:var(--text)}
+.ge-marca .ge-bolha{width:9px;height:9px;border-radius:50%;
+  background:var(--ev-cor,var(--text3))}
+.ge-marca.pend .ge-bolha{background:transparent;
+  border:2px solid var(--ev-cor,var(--text3))}
+
+.ge-legenda{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px;
+  font-size:11px;color:var(--text2)}
+.ge-legenda span{display:flex;align-items:center;gap:5px}
+.ge-legenda i{width:9px;height:9px;border-radius:2px;background:var(--ev-cor);
+  display:inline-block;flex:none}
+.ge-legenda i.vazia{background:transparent;border:1.5px dashed var(--ev-cor)}
+
+/* Nav week */
+.week-nav{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.week-nav h2{font-size:14px;font-weight:600;flex:1}
+
+/* Reservas list */
+.reserva-item{background:var(--bg);border:.5px solid var(--border);border-radius:var(--radius);padding:12px 14px;cursor:pointer;transition:background .1s;margin-bottom:6px}
+.reserva-item:hover{background:var(--bg2)}
+.ri-top{display:flex;align-items:center;gap:8px;margin-bottom:5px;flex-wrap:wrap}
+.ri-info{font-size:12px;color:var(--text2)}
+.badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:500}
+.badge-exp{background:var(--purple-light);color:var(--purple-ink)}
+.badge-manut{background:var(--amber-light);color:var(--amber)}
+
+/* Usage bar */
+.usage-wrap{background:var(--bg2);border:.5px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:16px}
+.usage-bar-track{height:12px;background:var(--bg3);border-radius:6px;overflow:hidden;margin:8px 0}
+.usage-bar-fill{height:100%;border-radius:6px;transition:width .5s}
+
+/* Alerts */
+.alert{padding:8px 12px;border-radius:var(--radius-sm);font-size:12px;line-height:1.5;margin-bottom:8px}
+.alert-danger{background:var(--red-light);color:var(--red);border:.5px solid var(--red)}
+.alert-warn{background:var(--amber-light);color:var(--amber);border:.5px solid var(--amber)}
+.alert-info{background:var(--purple-light);color:var(--purple-ink);border:.5px solid var(--purple)}
+
+/* Overlay / Modal */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.32);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  display:flex;align-items:center;justify-content:center;z-index:200;padding:16px;animation:fadeIn var(--dur-fast) ease-out}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes sheetIn{from{opacity:0;transform:translateY(14px) scale(.99)}to{opacity:1;transform:none}}
+@keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
+.grabber{display:none;width:36px;height:5px;border-radius:3px;background:var(--border2);margin:8px auto 0;flex:none}
+.modal{background:var(--bg);border-radius:var(--radius-lg);border:.5px solid var(--border2);width:100%;max-width:500px;max-height:92vh;
+  overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;
+  box-shadow:var(--shadow-lg);animation:sheetIn var(--dur) var(--ease)}
+.modal-head{padding:16px;border-bottom:.5px solid var(--border);display:flex;align-items:center;gap:10px;position:sticky;top:0;background:var(--bg)}
+.modal-head h3{flex:1;font-size:15px;font-weight:600}
+.modal-body{padding:16px;display:flex;flex-direction:column;gap:10px}
+.modal-foot{padding:12px 16px;border-top:.5px solid var(--border);display:flex;gap:8px;align-items:center}
+.modal-foot .sp{flex:1}
+
+/* Login */
+.login-screen{max-width:380px;margin:60px auto;padding:24px;background:var(--bg);border:.5px solid var(--border2);border-radius:var(--radius);box-shadow:0 4px 24px rgba(0,0,0,.18)}
+
+/* Tipo toggle */
+.type-toggle{display:flex;gap:2px;padding:2px;background:var(--bg3);border-radius:10px;border:.5px solid var(--border)}
+.type-btn{flex:1;padding:8px 10px;border:1px solid transparent;border-radius:8px;cursor:pointer;font-size:var(--fs-footnote);font-weight:500;
+  text-align:center;background:transparent;color:var(--text2);display:flex;align-items:center;justify-content:center;gap:6px;min-height:36px;
+  transition:background var(--dur-fast) ease,color var(--dur-fast) ease,box-shadow var(--dur-fast) ease}
+.type-btn:hover{color:var(--text)}
+.type-btn.sel-exp{background:var(--bg);color:var(--purple-ink);box-shadow:var(--shadow-sm);font-weight:600}
+.type-btn.sel-manut{background:var(--bg);color:var(--amber);box-shadow:var(--shadow-sm);font-weight:600}
+
+/* User row */
+.user-row{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--bg);border:.5px solid var(--border);border-radius:var(--radius-sm);margin-bottom:6px;flex-wrap:wrap}
+.user-row .uname{flex:1;font-size:13px}
+.admin-tag{font-size:11px;padding:2px 8px;border-radius:4px;background:var(--amber-light);color:var(--amber);font-weight:500}
+
+/* Equipment selector */
+.eq-selector{display:flex;gap:6px;margin-bottom:12px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.eq-selector::-webkit-scrollbar{display:none}
+.eq-sel-btn{padding:7px 14px;border:1px solid var(--border2);border-radius:20px;cursor:pointer;font-size:12px;font-weight:500;white-space:nowrap;background:var(--bg);color:var(--text2);transition:all .15s;flex-shrink:0}
+.eq-sel-btn:hover{border-color:var(--purple)}
+.eq-sel-btn.sel{color:#fff;border-color:transparent}
+
+/* Info box */
+.info-box{background:var(--purple-light);border:.5px solid var(--purple);border-radius:var(--radius-sm);padding:10px 12px;font-size:12px;color:var(--purple-ink);line-height:1.6;margin-bottom:12px}
+.warn-box{background:var(--amber-light);border:.5px solid var(--amber);border-radius:var(--radius-sm);padding:10px 12px;font-size:12px;color:var(--amber);line-height:1.6;margin-bottom:12px}
+
+@media(max-width:640px){
+  body{font-size:var(--fs-body)}
+  .main{padding:var(--sp3) var(--sp3) var(--sp8)}
+  .topbar{padding:0 var(--sp3);min-height:50px;height:auto;flex-wrap:wrap;gap:var(--sp2)}
+  .topbar-user{max-width:46vw}
+  .topbar-user span{max-width:28vw!important}
+  .nav-tabs{padding:0 var(--sp2);position:sticky;top:0;z-index:40}
+  .nav-tab{padding:11px 12px;font-size:var(--fs-footnote);gap:5px}
+  .nav-tab .ico{display:none}
+  /* Modais viram folhas que sobem de baixo */
+  .overlay{padding:0;align-items:flex-end}
+  .modal{max-width:100%;border-radius:var(--radius-lg) var(--radius-lg) 0 0;max-height:94vh;border-bottom:none;
+    animation:sheetUp var(--dur) var(--ease)}
+  .grabber{display:block}
+  .modal-head{padding-top:var(--sp2)}
+  .modal-body{padding:var(--sp3)}
+  .modal-foot{position:sticky;bottom:0;background:var(--bg);z-index:2}
+  .modal-foot .btn{flex:1}
+  .modal-foot .btn-danger{flex:0 0 auto}
+  /* Agenda: coluna de horas estreita e blocos legíveis */
+  .tg-hour-label,.tg-time-col{width:46px;font-size:10px;padding:2px 4px}
+  .tg-day-header{font-size:10px;padding:5px 2px}
+  .tg-rotulo{font-size:9px}
+  .tg-faixa{font-size:8.5px}
+  .week-nav{flex-wrap:wrap;gap:var(--sp2)}
+  .week-nav h2{flex-basis:100%;order:-1;text-align:center;font-size:var(--fs-footnote)}
+  .week-nav .btn{flex:1;justify-content:center}
+  .eq-sel-btn{padding:8px 12px;display:flex;align-items:center}
+  .btn{min-height:36px}
+  /* Evita o zoom automático do iOS ao focar um campo */
+  input,select,textarea{font-size:16px;min-height:40px}
+  .field label{font-size:13px}
+  .info-box{font-size:11px;padding:8px 10px}
+  .reserva-item{padding:10px}
+  .user-row{padding:8px}
+  .user-row .btn-sm{flex:1;justify-content:center}
+}
+/* Respeita fontes grandes do sistema sem quebrar layout */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media(max-width:400px){
+  .badge{font-size:10px;padding:2px 6px}
+  .tg-hour-label,.tg-time-col{width:40px}
+}
+</style>
+</head>
+<body>
+<svg class="icon-sprite" aria-hidden="true" focusable="false"><defs>
+
+<symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M16 2.5v4M8 2.5v4M3 10h18"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+<symbol id="i-box" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7L12 12l8.7-5M12 22V12"/></symbol>
+<symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1.5 14h5M9.5 8h5M17.5 16h5"/></symbol>
+<symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 2.5h6M10 2.5v6.8L4.8 18.4A2 2 0 0 0 6.5 21.5h11a2 2 0 0 0 1.7-3.1L14 9.3V2.5"/><path d="M7.4 14.5h9.2"/></symbol>
+<symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></symbol>
+<symbol id="i-warn" viewBox="0 0 24 24"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9.5v4M12 17.5h.01"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 2.5 2.5 7.2 12 12l9.5-4.8L12 2.5z"/><path d="M2.5 16.8 12 21.5l9.5-4.7M2.5 12 12 16.8 21.5 12"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M22.5 4v6h-6M1.5 20v-6h6"/><path d="M4 9.5a8.5 8.5 0 0 1 14-3.2l4.5 3.7M1.5 14l4.5 3.7a8.5 8.5 0 0 0 14-3.2"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6.5 9 17.5l-5-5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M3.5 6h17M18.5 6l-1 14.5H6.5L5.5 6M10 10.5v6M14 10.5v6M9 6V3.5h6V6"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path d="M12 20.5h9"/><path d="M16.4 3.6a2 2 0 0 1 2.9 2.9L7.5 18.3l-3.9 1 1-3.9L16.4 3.6z"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5.5M5.5 12 12 5.5 18.5 12"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v13.5M18.5 12 12 18.5 5.5 12"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+<symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M17.9 17.9A10 10 0 0 1 12 20c-7 0-11-8-11-8a18.4 18.4 0 0 1 5.1-5.9M9.9 4.2A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.2 3.2m-6.7-1.1a3 3 0 1 1-4.2-4.2M1.5 1.5l21 21"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.7 2.2"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 16v-4.5M12 8h.01"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></symbol>
+<symbol id="i-lamp" viewBox="0 0 24 24"><path d="M9 18h6M10 21.5h4M12 2.5a6.5 6.5 0 0 1 4 11.6V18H8v-3.9A6.5 6.5 0 0 1 12 2.5z"/></symbol>
+<symbol id="i-moon-off" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></symbol>
+</defs></svg>
+
+<!-- LOADING -->
+<div id="loading-screen" style="display:flex;align-items:center;justify-content:center;min-height:100vh;flex-direction:column;gap:16px;font-family:system-ui;background:#f7f7f5">
+  <div style="display:flex;align-items:center;gap:10px">
+    <div style="width:36px;height:36px;border-radius:9px;background:#6C3FC5;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:14px">VL</div>
+    <span style="font-size:20px;font-weight:700;color:#1a1a18">Varioskan <span style="font-weight:400;color:#5a5a56">Reservas</span></span>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;color:#888;font-size:13px">
+    <div style="width:18px;height:18px;border:2px solid #e0e0e0;border-top-color:#6C3FC5;border-radius:50%;animation:spin .7s linear infinite"></div>
+    Carregando...
+  </div>
+</div>
+
+<!-- LOGIN -->
+<div id="login-screen" style="display:none">
+  <div class="login-screen">
+    <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;margin-bottom:24px">
+      <div class="logo-box">VL</div>
+      Varioskan <span style="font-weight:400;color:var(--text2)">Reservas</span>
+    </div>
+    <h2 style="font-size:18px;font-weight:700;margin-bottom:6px">Entrar</h2>
+    <p style="font-size:13px;color:var(--text2);margin-bottom:20px">Acesse com sua conta Google para reservar o Varioskan Lux (ICB II — Sala 246A).</p>
+    <div id="auth-error" style="display:none;margin-bottom:10px"></div>
+    <button class="btn" style="width:100%;justify-content:center;gap:10px;padding:12px;font-size:14px" onclick="signInGoogle()" id="google-btn">
+      <svg width="20" height="20" viewBox="0 0 18 18"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 01-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.7H.96v2.33A9 9 0 009 18z"/><path fill="#FBBC05" d="M3.97 10.72A5.4 5.4 0 013.68 9c0-.6.1-1.18.29-1.72V4.95H.96A9 9 0 000 9c0 1.45.35 2.83.96 4.05l3.01-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58C13.46.89 11.43 0 9 0A9 9 0 00.96 4.95l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/></svg>
+      Entrar com Google
+    </button>
+    <p style="font-size:11px;color:var(--text3);margin-top:16px;text-align:center">Dúvidas: Rodrigo rgalhard@usp.br / Valdir valdir.barth@usp.br</p>
+  </div>
+</div>
+
+<!-- NAME PICKER (primeiro login) -->
+<div id="name-picker-screen" style="display:none">
+  <div class="login-screen">
+    <div style="display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;margin-bottom:20px">
+      <div class="logo-box">VL</div>
+      Varioskan <span style="font-weight:400;color:var(--text2)">Reservas</span>
+    </div>
+    <h2 style="font-size:17px;font-weight:700;margin-bottom:6px">Como quer ser identificado?</h2>
+    <p style="font-size:13px;color:var(--text2);margin-bottom:16px">Este nome aparecerá nas reservas da agenda. Use o nome pelo qual todos te conhecem no laboratório.</p>
+    <div class="field">
+      <label>Seu nome</label>
+      <input type="text" id="picker-name" maxlength="40" placeholder="ex: Aiza, Katia, Lucas..." autocomplete="off" onkeydown="if(event.key==='Enter')confirmName()">
+    </div>
+    <div id="picker-error" style="display:none;margin-bottom:8px"></div>
+    <button class="btn btn-primary" style="width:100%;justify-content:center;padding:11px;margin-top:4px" id="confirm-name-btn" onclick="confirmName()">Confirmar e entrar</button>
+    <p style="font-size:11px;color:var(--text3);margin-top:14px;text-align:center">Você pode alterar o nome depois clicando no seu perfil.</p>
+  </div>
+</div>
+
+<div id="offline-bar" role="status" style="display:none">Sem conexão — as alterações não serão salvas até a rede voltar</div>
+<div id="falha-leitura" role="alert" hidden></div>
+<div class="toast-wrap" id="toast-wrap" aria-live="polite" aria-atomic="true"></div>
+
+<!-- APP -->
+<div id="app" style="display:none">
+  <div class="topbar">
+    <div class="topbar-logo">
+      <div class="logo-box">VL</div>
+      <span>Varioskan <span style="font-weight:400;color:var(--text2)">Reservas</span></span>
+    </div>
+    <div style="flex:1"></div>
+    <div class="topbar-user" onclick="openProfile()" title="Meu perfil">
+      <div class="avatar" id="top-avatar">?</div>
+      <span id="top-name" style="max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</span>
+    </div>
+  </div>
+  <div class="nav-tabs">
+    <div class="nav-tab active" data-tab="timeline" onclick="switchTab(this)"><svg class="ico ico-sm"><use href="#i-calendar"/></svg> Agenda</div>
+    <div class="nav-tab" data-tab="reservas" onclick="switchTab(this)"><svg class="ico ico-sm"><use href="#i-list"/></svg> Reservas</div>
+    <div class="nav-tab" data-tab="status" onclick="switchTab(this)"><svg class="ico ico-sm"><use href="#i-grid"/></svg> Status</div>
+    <div class="nav-tab" id="admin-tab" data-tab="admin" onclick="switchTab(this)" style="display:none"><svg class="ico ico-sm"><use href="#i-sliders"/></svg> Admin <span id="pending-badge" style="display:none;background:var(--red);color:#fff;border-radius:10px;font-size:10px;padding:1px 6px;margin-left:4px">!</span></div>
+  </div>
+
+  <div class="main">
+
+    <!-- AGENDA (Timeline) -->
+    <div class="panel active" id="panel-timeline">
+      <!-- Duas maneiras de olhar a mesma semana: a grade de horas de um
+           equipamento, para marcar e ver horário; e a visão geral, com os
+           cinco equipamentos em linha, para saber de relance o que está
+           ocupado sem trocar de equipamento cinco vezes. -->
+      <div class="vis-switch">
+        <div class="vis-btn active" data-vis="horas" onclick="setVisao('horas')">
+          <svg class="ico ico-sm"><use href="#i-calendar"/></svg> Horas · um equipamento</div>
+        <div class="vis-btn" data-vis="geral" onclick="setVisao('geral')">
+          <svg class="ico ico-sm"><use href="#i-grid"/></svg> Semana · todos</div>
+      </div>
+      <div class="eq-selector" id="eq-selector"></div>
+      <div class="info-box" id="rules-box">
+        ${ico('info','ico-sm')} <strong>Regras:</strong> Confirme a lista antes de reservar. Não reserve o mesmo horário que outra pessoa. Não reservar por mais de 2 dias seguidos sem autorização prévia. Curvas &gt;48h: iniciar na sexta e ler no final de semana.
+      </div>
+      <div class="week-nav">
+        <button class="btn btn-sm" onclick="changeWeek(-1)">‹ Semana anterior</button>
+        <h2 id="week-title"></h2>
+        <button class="btn btn-sm" onclick="goToday2()">Hoje</button>
+        <button class="btn btn-sm" onclick="changeWeek(1)">Próxima semana ›</button>
+        <button class="btn btn-primary btn-sm" onclick="openNew(null,null)">+ Reservar</button>
+      </div>
+      <div class="timeline-wrap" id="wrap-horas">
+        <div class="timeline-grid" id="timeline-grid"></div>
+      </div>
+      <div class="grade-eq" id="grade-eq" hidden></div>
+      <div class="ge-legenda" id="ge-legenda" hidden></div>
+    </div>
+
+    <!-- RESERVAS -->
+    <div class="panel" id="panel-reservas">
+      <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;align-items:center">
+        <select id="f-eq" onchange="renderReservas()" style="flex:1;min-width:130px"><option value="">Todos os equipamentos</option></select>
+        <select id="f-user" onchange="renderReservas()" style="flex:1;min-width:130px"><option value="">Todos os usuários</option></select>
+        <select id="f-lab" onchange="renderReservas()" style="flex:1;min-width:130px"><option value="">Todos os laboratórios</option></select>
+        <input type="text" id="f-search" placeholder="Buscar..." style="flex:1;min-width:110px" oninput="debounceSearch()">
+        <button class="btn btn-sm" onclick="exportCSV()"><svg class="ico ico-sm"><use href="#i-download"/></svg> CSV</button>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap">
+        <span style="font-size:12px;color:var(--text2);align-self:center">Filtro:</span>
+        <div class="btn btn-sm" id="fp-all" onclick="selFP(this,'')" style="border-color:var(--purple);color:var(--purple)">Todos</div>
+        <div class="btn btn-sm" id="fp-future" onclick="selFP(this,'future')">Futuras</div>
+        <div class="btn btn-sm" id="fp-past" onclick="selFP(this,'past')">Passadas</div>
+        <div class="btn btn-sm" id="fp-manut" onclick="selFP(this,'manut')"><svg class="ico ico-sm"><use href="#i-wrench"/></svg> Manutenção</div>
+      </div>
+      <div id="reservas-list"></div>
+    </div>
+
+    <!-- STATUS -->
+    <div class="panel" id="panel-status">
+      <div id="usage-section"></div>
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+          <strong style="font-size:14px">Próximas reservas</strong>
+        </div>
+        <div id="upcoming-list"></div>
+      </div>
+    </div>
+
+    <!-- ADMIN -->
+    <div class="panel" id="panel-admin">
+      <div class="card" id="card-liberacao">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <strong style="font-size:14px"><svg class="ico ico-sm"><use href="#i-clock"/></svg> Acessos aguardando liberação</strong>
+          <span style="font-size:11px;color:var(--text2)" id="liberacao-count"></span>
+        </div>
+        <p style="font-size:12px;color:var(--text2);margin-bottom:10px">Pessoas com e-mail fora dos domínios liberados. Enquanto não forem aprovadas, não enxergam nenhuma reserva.</p>
+        <div id="admin-liberacao-list"></div>
+      </div>
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <strong style="font-size:14px"><svg class="ico ico-sm"><use href="#i-grid"/></svg> Equipamentos</strong>
+          <button class="btn btn-primary btn-sm" onclick="openEqNew()">+ Adicionar</button>
+        </div>
+        <p style="font-size:12px;color:var(--text2);margin-bottom:10px">O que estiver aqui é o que aparece na agenda. Excluir um equipamento não apaga as reservas que ele já tinha.</p>
+        <div id="admin-eq-list"></div>
+      </div>
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+          <strong style="font-size:14px">Usuários</strong>
+          <span style="font-size:11px;color:var(--text2)">Cadastro automático via Google</span>
+        </div>
+        <div id="admin-user-list"></div>
+      </div>
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <strong style="font-size:14px"><svg class="ico ico-sm"><use href="#i-clock"/></svg> Reservas pendentes</strong>
+          <span style="font-size:11px;color:var(--text2)" id="pending-count"></span>
+        </div>
+        <div id="admin-pending-list"><p style="font-size:13px;color:var(--text2)">Nenhuma reserva pendente.</p></div>
+      </div>
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <strong style="font-size:14px"><svg class="ico ico-sm"><use href="#i-sliders"/></svg> Limite de horas por usuário</strong>
+          <span style="font-size:11px;color:var(--text2)" id="limites-mes"></span>
+        </div>
+        <p style="font-size:12px;color:var(--text2);margin-bottom:10px" id="limites-explica"></p>
+        <div id="admin-limits-list"></div>
+      </div>
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+          <strong style="font-size:14px">Contador de usos</strong>
+          <button class="btn btn-sm btn-primary" onclick="resetUsage()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> Resetar</button>
+        </div>
+        <div id="admin-usage"></div>
+      </div>
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+          <strong style="font-size:14px">Todas as reservas</strong>
+          <button class="btn btn-sm" onclick="exportCSV()"><svg class="ico ico-sm"><use href="#i-download"/></svg> CSV</button>
+        </div>
+        <div id="admin-bk-list"></div>
+      </div>
+      <div class="card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <strong style="font-size:14px"><svg class="ico ico-sm"><use href="#i-trash"/></svg> Arquivar reservas antigas</strong>
+        </div>
+        <p style="font-size:12px;color:var(--text2);margin-bottom:10px;line-height:1.5">
+          Reserva de dois anos atrás guarda nome, laboratório e amostra de quem usou o
+          equipamento, e não serve para mais nada. O botão baixa o CSV delas antes de apagar —
+          o histórico fica com você, fora do banco.
+        </p>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <label style="font-size:12px;color:var(--text2)">Apagar reservas encerradas há mais de</label>
+          <select id="arq-meses" style="width:auto;padding:4px 8px;font-size:12px">
+            <option value="12">12 meses</option>
+            <option value="24" selected>24 meses</option>
+            <option value="36">36 meses</option>
+          </select>
+          <button class="btn btn-sm" onclick="arquivarAntigas()">Baixar CSV e apagar</button>
+        </div>
+        <div id="arq-resultado" style="margin-top:10px"></div>
+      </div>
+      <div class="card" id="card-telefones" style="display:none">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <strong style="font-size:14px"><svg class="ico ico-sm"><use href="#i-trash"/></svg> Telefones gravados</strong>
+        </div>
+        <p style="font-size:12px;color:var(--text2);margin-bottom:10px;line-height:1.5">
+          O campo de telefone foi retirado do sistema, mas as reservas feitas antes disso
+          ainda guardam o número. Este botão apaga esses números — o resto da reserva
+          continua intacto.
+        </p>
+        <button class="btn btn-sm" onclick="limparTelefones()">
+          Apagar os telefones de <span id="tel-quantos"></span> reserva(s)
+        </button>
+        <div id="tel-resultado" style="margin-top:10px"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- BOOKING MODAL -->
+<div class="overlay" id="booking-modal" style="display:none" onclick="if(event.target===this)closeModal()">
+  <div class="modal" role="dialog" aria-modal="true">
+    <div class="grabber" data-close="closeModal"></div>
+    <div class="modal-head">
+      <h3 id="modal-title">Nova reserva</h3>
+      <button class="btn" style="width:28px;height:28px;padding:0;justify-content:center" aria-label="Fechar" onclick="closeModal()"><svg class="ico"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <div class="field">
+        <label>Equipamento</label>
+        <select id="bk-equipment" onchange="onBkEqChange()"></select>
+      </div>
+      <div class="field">
+        <label>Tipo</label>
+        <div class="type-toggle">
+          <div class="type-btn sel-exp" id="tb-exp" onclick="setType('experimento')"><svg class="ico ico-sm"><use href="#i-flask"/></svg> Experimento</div>
+          <div class="type-btn" id="tb-manut" onclick="setType('manutencao')"><svg class="ico ico-sm"><use href="#i-wrench"/></svg> Manutenção</div>
+        </div>
+        <div id="manut-banner" style="display:none" class="alert alert-warn" style="margin-top:4px"><svg class="ico ico-sm"><use href="#i-warn"/></svg> Manutenção bloqueia o equipamento para todos.</div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="field">
+          <label>Data de início</label>
+          <input type="date" id="bk-start-date" onchange="aplicarOvernight()">
+        </div>
+        <div class="field">
+          <label>Hora de início</label>
+          <select id="bk-start-hour"></select>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="field">
+          <label>Data de fim</label>
+          <input type="date" id="bk-end-date">
+        </div>
+        <div class="field">
+          <label>Hora de fim</label>
+          <select id="bk-end-hour"></select>
+        </div>
+      </div>
+      <div id="duration-label" style="font-size:12px;color:var(--text2);margin-top:-6px"></div>
+      <div id="days-warn" style="display:none" class="alert alert-warn"><svg class="ico ico-sm"><use href="#i-warn"/></svg> Você está reservando mais de 2 dias seguidos. Isso requer autorização prévia dos responsáveis.</div>
+      <div id="exp-fields">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div class="field">
+            <label>Tipo de leitura</label>
+            <select id="bk-read-type">
+              <option value="">Selecione...</option>
+              <option value="Absorbância">Absorbância</option>
+              <option value="Fluorescência">Fluorescência</option>
+              <option value="Luminescência">Luminescência</option>
+              <option value="FRET">FRET</option>
+              <option value="TSA / Thermal Shift">TSA / Thermal Shift</option>
+              <option value="Cinética">Cinética</option>
+              <option value="Outro">Outro</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Placa</label>
+            <select id="bk-plate">
+              <option value="">Selecione...</option>
+              <option value="6 poços">6 poços</option>
+              <option value="24 poços">24 poços</option>
+              <option value="48 poços">48 poços</option>
+              <option value="96 poços">96 poços</option>
+              <option value="384 poços">384 poços</option>
+              <option value="Outro">Outro</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label>Proteína / Amostra</label>
+          <input type="text" id="bk-protein" maxlength="120" placeholder="ex: MadB, TraI...">
+        </div>
+      </div>
+      <div class="field" id="room-light-field">
+        <label class="overnight-toggle" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px">
+          <input type="checkbox" id="bk-room-light-off">
+          <svg class="ico ico-sm"><use href="#i-moon"/></svg> Luz da sala DESLIGADA durante o experimento
+        </label>
+        <p style="font-size:11px;color:var(--text3);margin-top:3px">Marque se o experimento exige a sala escura. Isso aparecerá na agenda para todos ficarem cientes.</p>
+      </div>
+      <div class="field" id="overnight-field" style="display:none">
+        <label class="overnight-toggle" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px">
+          <input type="checkbox" id="bk-overnight" onchange="aplicarOvernight()">
+          <svg class="ico ico-sm"><use href="#i-moon"/></svg> Deixar reação rodando a noite toda
+        </label>
+        <p style="font-size:11px;color:var(--text3);margin-top:3px" id="overnight-ajuda"></p>
+      </div>
+      <div class="field">
+        <label>Usuário</label>
+        <select id="bk-user"></select>
+        <p id="bk-user-lock" style="font-size:11px;color:var(--text3);margin-top:3px;display:none">Só admins podem reservar por outro usuário.</p>
+      </div>
+      <div class="field">
+        <label>Laboratório <span style="color:var(--red)">*</span></label>
+        <input type="text" id="bk-lab" maxlength="60" placeholder="ex: Lab A, Lab B...">
+      </div>
+      <div class="field">
+        <label>Observações</label>
+        <textarea id="bk-notes" maxlength="500" placeholder="Detalhes, condições especiais..."></textarea>
+      </div>
+      <div id="conflict-alert" style="display:none"></div>
+    </div>
+    <div class="modal-foot">
+      <button id="del-btn" class="btn btn-danger btn-sm" style="display:none" onclick="deleteBooking()"><svg class="ico ico-sm"><use href="#i-trash"/></svg> Excluir</button>
+      <div class="sp"></div>
+      <button class="btn" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-primary" id="save-btn" onclick="saveBooking()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- PROFILE MODAL -->
+<div class="overlay" id="profile-modal" style="display:none" onclick="if(event.target===this)hide('profile-modal')">
+  <div class="modal" role="dialog" aria-modal="true" style="max-width:360px">
+    <div class="grabber" data-close="hideProfile"></div>
+    <div class="modal-head"><h3>Meu perfil</h3><button class="btn" style="width:28px;height:28px;padding:0;justify-content:center" aria-label="Fechar" onclick="hide('profile-modal')"><svg class="ico"><use href="#i-x"/></svg></button></div>
+    <div class="modal-body">
+      <div class="field">
+        <label>Nome exibido nas reservas</label>
+        <input type="text" id="profile-name" maxlength="40" autocomplete="off">
+        <p style="font-size:11px;color:var(--text3);margin-top:3px">Ao mudar, suas reservas futuras serão atualizadas com o novo nome.</p>
+      </div>
+      <div class="field">
+        <label>Laboratório</label>
+        <input type="text" id="profile-lab" maxlength="60" placeholder="ex: Lab A">
+      </div>
+      <div id="profile-error" style="display:none"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-danger btn-sm" onclick="hide('profile-modal');logout()">Sair da conta</button>
+      <div class="sp"></div>
+      <button class="btn" onclick="hide('profile-modal')">Cancelar</button>
+      <button class="btn btn-primary" id="profile-save-btn" onclick="saveProfile()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT USER MODAL -->
+<div class="overlay" id="edit-user-modal" style="display:none" onclick="if(event.target===this)this.style.display='none'">
+  <div class="modal" role="dialog" aria-modal="true" style="max-width:360px">
+    <div class="grabber" data-close="hideEditUser"></div>
+    <div class="modal-head"><h3>Editar usuário</h3><button class="btn btn-icon" aria-label="Fechar" onclick="hide('edit-user-modal')"><svg class="ico"><use href="#i-x"/></svg></button></div>
+    <div class="modal-body">
+      <p style="font-size:13px;font-weight:500" id="eu-name"></p>
+      <input type="hidden" id="eu-uid">
+      <div class="field"><label>Laboratório</label><input type="text" id="eu-lab" maxlength="60" placeholder="ex: Marcol, Beny..."></div>
+      <div class="field"><label>Tipo</label>
+        <select id="eu-type"><option value="interno">Interno</option><option value="externo">Externo / Colaborador</option></select>
+      </div>
+      <div id="eu-error" style="display:none"></div>
+    </div>
+    <div class="modal-foot"><div class="sp"></div><button class="btn" onclick="document.getElementById('edit-user-modal').style.display='none'">Cancelar</button><button class="btn btn-primary" onclick="saveUserEdits()">Salvar</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="eq-modal" style="display:none" onclick="if(event.target===this)hide('eq-modal')">
+  <div class="modal" role="dialog" aria-modal="true" style="max-width:430px">
+    <div class="grabber"></div>
+    <div class="modal-head"><h3 id="eq-modal-title">Equipamento</h3><button class="btn btn-icon" aria-label="Fechar" onclick="hide('eq-modal')"><svg class="ico"><use href="#i-x"/></svg></button></div>
+    <div class="modal-body">
+      <input type="hidden" id="eq-id">
+      <div class="field"><label>Nome <span style="color:var(--red)">*</span></label>
+        <input type="text" id="eq-name" maxlength="80" placeholder="ex: Termociclador Applied"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div class="field"><label>Nome curto</label>
+          <input type="text" id="eq-short" maxlength="18" placeholder="ex: T. Applied">
+          <p style="font-size:11px;color:var(--text3);margin-top:3px">Aparece no seletor e na visão de semana.</p></div>
+        <div class="field"><label>Cor na agenda</label>
+          <input type="color" id="eq-color" value="#6C3FC5" style="height:38px;padding:3px"></div>
+      </div>
+      <div class="field"><label>Ordem na lista</label>
+        <input type="number" id="eq-ordem" min="1" max="99" step="1" value="1"></div>
+
+      <div class="field">
+        <label class="overnight-toggle" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px">
+          <input type="checkbox" id="eq-overnight" onchange="eqToggles()">
+          <svg class="ico ico-sm"><use href="#i-moon"/></svg> Aceita reação overnight
+        </label>
+        <p style="font-size:11px;color:var(--text3);margin-top:3px">Quem reservar pode marcar que a reação vira a noite; a reserva vai sozinha até a manhã seguinte.</p>
+        <div id="eq-overnight-hora" style="display:none;margin-top:8px">
+          <label>Fica livre às</label>
+          <select id="eq-free-hour"></select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="overnight-toggle" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px">
+          <input type="checkbox" id="eq-hourlimit" onchange="eqToggles()">
+          <svg class="ico ico-sm"><use href="#i-sliders"/></svg> Tem cota mensal de horas por pessoa
+        </label>
+        <div id="eq-horas-mes" style="display:none;margin-top:8px">
+          <label>Horas por mês</label>
+          <input type="number" id="eq-horas" min="1" max="744" step="1" value="40">
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="overnight-toggle" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:13px">
+          <input type="checkbox" id="eq-expfields">
+          <svg class="ico ico-sm"><use href="#i-flask"/></svg> Pedir tipo de leitura, placa e amostra
+        </label>
+        <p style="font-size:11px;color:var(--text3);margin-top:3px">Para leitores de placa. Deixe desmarcado nos demais.</p>
+      </div>
+
+      <div class="field"><label>Regras deste equipamento</label>
+        <textarea id="eq-regras" maxlength="400" placeholder="Aparece no alto da agenda quando este equipamento está selecionado."></textarea></div>
+      <div id="eq-error" style="display:none"></div>
+    </div>
+    <div class="modal-foot">
+      <button id="eq-del" class="btn btn-danger btn-sm" style="display:none" onclick="deleteEq()"><svg class="ico ico-sm"><use href="#i-trash"/></svg> Excluir</button>
+      <div class="sp"></div>
+      <button class="btn" onclick="hide('eq-modal')">Cancelar</button>
+      <button class="btn btn-primary" onclick="saveEq()">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════
+// CONFIGURAÇÃO
+// ═══════════════════════════════════
+// Estas credenciais apontam para o projeto Firebase onde ficam os
+// dados. Para passar o sistema para a conta do próprio laboratório,
+// troque este bloco pelo do projeto novo — o passo a passo está no
+// README, na seção "Instalar nas contas do laboratório".
+//
+// Estas chaves NÃO são segredo: o navegador de quem abre o site baixa
+// este arquivo inteiro. Quem protege o banco é o firestore.rules, que
+// roda no servidor do Google. Se o GitHub avisar "secret detected",
+// pode dispensar.
+//
+// ⚠️  SUBSTITUA O BLOCO ABAIXO pelo do projeto lgmb-icb antes de publicar.
+//     Firebase Console → ⚙ Configurações do projeto → Seus aplicativos →
+//     ícone </> → copie o objeto firebaseConfig e cole no lugar deste.
+//     Enquanto não trocar, o site abre apontando para o banco do projeto
+//     ANTIGO — não dá erro de cara, e é o tipo de engano que só aparece
+//     quando alguém estranha ver reserva que não é do laboratório.
+const FIREBASE_CONFIG={
+  apiKey:"COLE_AQUI",
+  authDomain:"lgmb-icb.firebaseapp.com",
+  projectId:"lgmb-icb",
+  storageBucket:"lgmb-icb.firebasestorage.app",
+  messagingSenderId:"COLE_AQUI",
+  appId:"COLE_AQUI"
+};
+// Administradores de partida. Precisa ser IGUAL à lista emailDeAdmin()
+// do firestore.rules — é o que permite ao responsável entrar já com
+// permissão no primeiro acesso. Ao trocar o responsável, altere nos dois.
+const ADMIN_EMAILS=['thalitacamilo@usp.br'];
+
+// ── QUEM PODE ENTRAR ──────────────────────────────────────
+// O login é com conta Google, e qualquer pessoa do mundo tem uma. Sem
+// esta lista, qualquer um que achasse o endereço do site se cadastrava e
+// passava a ver a agenda inteira: nomes, e-mails, laboratórios, amostras
+// e o horário em que cada pessoa está no prédio.
+//
+// Quem tem e-mail de um destes domínios (ou de um subdomínio deles,
+// como ib.usp.br) entra direto. Qualquer outra pessoa é cadastrada mas
+// fica AGUARDANDO LIBERAÇÃO e não enxerga nada até um gestor aprovar —
+// é assim que colaborador de fora continua conseguindo acesso.
+//
+// Precisa combinar com a função dominioLiberado() do firestore.rules.
+// Só a regra do servidor vale; esta lista aqui é para a tela saber o
+// que dizer à pessoa.
+const DOMINIOS_LIBERADOS=['usp.br'];
+
+const dominioDe = email => String(email||'').toLowerCase().split('@')[1]||'';
+function dominioLiberado(email){
+  const d=dominioDe(email);
+  return DOMINIOS_LIBERADOS.some(x=>d===x||d.endsWith('.'+x));
+}
+// Entra sem precisar de aprovação
+const entraDireto = email => dominioLiberado(email)||ADMIN_EMAILS.includes(email);
+
+// Quem enxerga o sistema.
+//
+// O domínio liberado conta por si, e não só o campo "aprovado": os
+// cadastros que já existiam quando esta trava foi criada não têm esse
+// campo, e sem esta condição todo o laboratório seria mandado para a
+// fila de liberação no dia da atualização. É também exatamente o que a
+// função liberado() do firestore.rules faz — as duas precisam continuar
+// dizendo a mesma coisa.
+const estaLiberado = u =>
+  !!(u && (u.aprovado===true || u.isAdmin===true || dominioLiberado(u.email)));
+const MAX_DAYS=2;            // acima disso a tela avisa que é reserva longa
+const MAX_DIAS_RESERVA=30;   // acima disso o sistema recusa: é erro de digitação
+// Sem este teto, trocar 2026 por 2062 na data de fim cria uma reserva de
+// 36 anos que ocupa o equipamento para sempre na agenda de todo mundo.
+
+// Cota mensal padrão de um equipamento que tenha limite ligado. Fica
+// aqui em cima porque o catálogo, logo abaixo, já a usa ao normalizar
+// os equipamentos — e `const` não pode ser lida antes da linha que a
+// declara, nem por uma função chamada de cima.
+const DEFAULT_LIMIT=40; // horas por mês
+
+// ── EQUIPAMENTOS ───────────────────────────────────────────────
+//
+// O catálogo mora na coleção `equipment` do banco e quem mexe nele é o
+// administrador, pela aba Admin. Antes era uma lista fixa aqui no código,
+// e trocar um aparelho exigia editar o arquivo e publicar de novo — o que
+// significava, na prática, depender de quem sabe mexer em HTML.
+//
+// Campos de cada equipamento:
+//   name    nome completo, como aparece no formulário
+//   short   nome curto, para o seletor e a visão de semana
+//   color   cor do ponto na visão de semana
+//   ordem   posição na lista
+//   hourLimit / horasMes   cota mensal de horas por pessoa
+//   expFields              campos de leitura, placa e amostra
+//   overnight / overnightFreeHour
+//           aparelho que pode ficar rodando a noite toda; a reserva vai
+//           até a hora indicada da manhã seguinte
+//
+// A lista abaixo é só o ponto de partida: vale enquanto a coleção estiver
+// vazia, e é substituída pelo banco assim que houver um equipamento lá.
+const EQUIPAMENTOS_PADRAO=[
+  {id:'fluxo-pa420',    name:'Fluxo Laminar PA420',     short:'PA420',        color:'#0E9E8E', ordem:1},
+  {id:'fluxo-pa410',    name:'Fluxo Laminar PA410',     short:'PA410',        color:'#0E9E8E', ordem:2},
+  {id:'termo-applied',  name:'Termociclador Applied',   short:'T. Applied',   color:'#BA7517', ordem:3, overnight:true},
+  {id:'termo-eppendorf',name:'Termociclador Eppendorf', short:'T. Eppendorf', color:'#BA7517', ordem:4, overnight:true},
+];
+
+// Preenche o que o documento do banco não trouxer, para um equipamento
+// criado pela tela de administração nunca chegar aqui faltando campo.
+function normalizaEq(e){
+  return {
+    id:                String(e.id||''),
+    name:              String(e.name||'Sem nome'),
+    short:             String(e.short||e.name||'—').slice(0,18),
+    color:             /^#[0-9a-fA-F]{6}$/.test(e.color||'') ? e.color : '#6C3FC5',
+    ordem:             Number.isFinite(+e.ordem) ? +e.ordem : 99,
+    hourLimit:         e.hourLimit===true,
+    horasMes:          Number.isFinite(+e.horasMes)&&+e.horasMes>0 ? +e.horasMes : DEFAULT_LIMIT,
+    expFields:         e.expFields===true,
+    overnight:         e.overnight===true,
+    overnightFreeHour: Number.isFinite(+e.overnightFreeHour) ? Math.min(23,Math.max(0,+e.overnightFreeHour)) : 9,
+    regras:            String(e.regras||'').slice(0,400),
+  };
+}
+
+let EQUIPMENTS=EQUIPAMENTOS_PADRAO.map(normalizaEq);
+// A lista atual veio do banco, ou ainda é a de partida que está no
+// código? A tela de administração precisa saber: a primeira gravação tem
+// de levar a lista inteira, senão os equipamentos que ninguém editou
+// desaparecem no momento em que o banco passa a mandar.
+let _equipDoBanco=false;
+let currentEq=EQUIPMENTS[0].id;   // equipamento selecionado na agenda
+
+// Um equipamento excluído continua tendo reservas antigas apontando para
+// ele. Devolver EQUIPMENTS[0] nesse caso, como era antes, fazia a reserva
+// do aparelho removido aparecer com o nome e a cor de OUTRO aparelho — o
+// pior resultado possível, porque parece certo. Agora ela se identifica.
+function eqInfo(id){
+  const e=EQUIPMENTS.find(x=>x.id===id);
+  if(e) return e;
+  return normalizaEq({ id:id||'?', name:'Equipamento removido',
+                       short:'(removido)', color:'#8A8A80' });
+}
+const eqExiste = id => EQUIPMENTS.some(e=>e.id===id);
+
+// Reserva de antes de o sistema ter mais de um equipamento não traz o
+// campo. O valor abaixo é o que ela significava na época.
+//
+// Note que ele não precisa existir no catálogo: eqInfo devolve
+// "Equipamento removido" para um id que não está mais lá, e é isso que
+// deve aparecer. Fazer essas reservas caírem no PRIMEIRO equipamento da
+// lista seria pior do que não mostrar nada, porque mostraria um aparelho
+// errado com cara de certo.
+const EQ_LEGADO='varioskan';
+const eqDaReserva = b => (b && b.equipment) || EQ_LEGADO;
+
+
+// ═══════════════════════════════════
+// SEGURANÇA: escapa texto do usuário antes de ir para o HTML
+// ═══════════════════════════════════
+function esc(v){
+  if(v===null||v===undefined) return '';
+  return String(v).replace(/[&<>"']/g, ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+function jsq(v){
+  return String(v===null||v===undefined?'':v).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;').replace(/</g,'&lt;');
+}
+// Rede: prazo máximo e mensagem legível
+function withTimeout(pr,ms,oque){
+  return Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej(new Error(`Tempo esgotado ao ${oque||'salvar'}. Verifique sua conexão.`)),ms||12000))]);
+}
+function errMsg(err){
+  const m={'permission-denied':'Sem permissão para esta ação. Faça login novamente.',
+           'unavailable':'Sem conexão com o servidor. Tente novamente.',
+           'not-found':'Registro não encontrado — talvez já tenha sido removido.'};
+  return m[err?.code]||err?.message||'Erro inesperado.';
+}
+
+function hideEditUser(){ hide('edit-user-modal'); }
+function hideProfile(){ hide('profile-modal'); }
+
+function toast(msg,iconName){
+  const wrap=document.getElementById('toast-wrap');
+  if(!wrap)return;
+  wrap.innerHTML='';
+  const el=document.createElement('div');
+  el.className='toast';
+  el.innerHTML=`${ico(iconName||'check')}<span>${esc(msg)}</span>`;
+  wrap.appendChild(el);
+  setTimeout(()=>{el.classList.add('out');setTimeout(()=>el.remove(),200);},2400);
+}
+// Avisa quando a rede cai
+function initNetworkWatch(){
+  const bar=document.getElementById('offline-bar');
+  const sync=()=>{ if(bar) bar.style.display=navigator.onLine?'none':'block'; };
+  window.addEventListener('online',()=>{sync();toast('Conexão restabelecida');});
+  window.addEventListener('offline',sync);
+  sync();
+}
+document.addEventListener('DOMContentLoaded',initNetworkWatch);
+
+// Folhas: arrastar para baixo fecha
+function initSheetGestures(){
+  document.querySelectorAll('.grabber').forEach(g=>{
+    const sheet=g.parentElement, closer=g.dataset.close;
+    let startY=null,dy=0,dragging=false;
+    const onStart=e=>{ if(sheet.scrollTop>0)return; startY=e.touches[0].clientY;dy=0;dragging=true;sheet.style.transition='none'; };
+    const onMove=e=>{ if(!dragging)return; dy=e.touches[0].clientY-startY; if(dy<0){dy=0;return;}
+      sheet.style.transform=`translateY(${dy}px)`; if(dy>4)e.preventDefault(); };
+    const onEnd=()=>{ if(!dragging)return; dragging=false; sheet.style.transition=''; sheet.style.transform='';
+      if(dy>90&&typeof window[closer]==='function') window[closer](); };
+    [g,sheet.querySelector('.modal-head')].filter(Boolean).forEach(el=>{
+      el.addEventListener('touchstart',onStart,{passive:true});
+      el.addEventListener('touchmove',onMove,{passive:false});
+      el.addEventListener('touchend',onEnd); el.addEventListener('touchcancel',onEnd);
+    });
+  });
+}
+document.addEventListener('DOMContentLoaded',initSheetGestures);
+
+function ico(name,cls){ return `<svg class="ico${cls?' '+cls:''}"><use href="#i-${name}"/></svg>`; }
+
+// ═══════════════════════════════════
+// STATE
+// ═══════════════════════════════════
+let db=null,auth=null,currentUser=null,firebaseUser=null;
+let users=[],bookings=[];
+let usage={uses:0,limit:200,lastReset:null,lastResetBy:null};
+let weekStart=getWeekStart(new Date());
+let editingId=null,bookingType='experimento';
+let activeFP='';
+let userLimits={}; // {uid: {limit, months: {'YYYY-MM': hours}}}
+
+// ═══════════════════════════════════
+// INIT
+// ═══════════════════════════════════
+// A configuração do Firebase foi trocada pela do projeto deste
+// laboratório, ou ficou o texto de exemplo? Vale a pena perguntar em voz
+// alta: sem isto, publicar com o bloco por preencher só dá erro lá na
+// frente, numa mensagem do SDK que não diz o que fazer.
+function configPendente(){
+  return Object.values(FIREBASE_CONFIG).some(v=>String(v).includes('COLE_AQUI'));
+}
+
+window.onload=async function(){
+  if(configPendente()){
+    hide('loading-screen');
+    const el=document.getElementById('falha-leitura');
+    if(el){
+      el.innerHTML='<b>O sistema ainda não foi ligado ao banco de dados.</b>'
+        +'<span class="det">Falta colar a configuração do projeto lgmb-icb no '
+        +'index.html — Firebase Console, Configurações do projeto, Seus aplicativos, ícone &lt;/&gt;. '
+        +'Procure por COLE_AQUI no arquivo.</span>';
+      el.hidden=false;
+    }
+    return;
+  }
+  try{
+    if(!firebase.apps.length)firebase.initializeApp(FIREBASE_CONFIG);
+    db=firebase.firestore();auth=firebase.auth();
+    auth.onAuthStateChanged(async u=>{
+      hide('loading-screen');
+      if(u){
+        firebaseUser=u;
+        const needsPicker=await loadOrCreateProfile(u);
+        if(!needsPicker)startApp();
+      }else{
+        firebaseUser=null;currentUser=null;window._pendingProfile=null;
+        hide('app');hide('name-picker-screen');show('login-screen');
+      }
+    });
+  }catch(e){
+    hide('loading-screen');
+    document.body.textContent='';
+    const aviso=document.createElement('div');
+    aviso.style.cssText='padding:40px;font-family:sans-serif;color:#c00';
+    aviso.textContent='Erro ao conectar: '+(e&&e.message||'');
+    document.body.appendChild(aviso);
+  }
+};
+
+// ═══════════════════════════════════
+// AUTH
+// ═══════════════════════════════════
+// O Firebase devolve os erros de login em inglês e em linguagem de
+// programador. Quem abre o sistema no celular precisa saber o que FAZER,
+// não o que aconteceu por dentro.
+function authErrorMessage(err){
+  const txt=String(err&&err.message||'');
+  const code=err&&err.code||'';
+
+  // O caso mais comum no laboratório: abrir o link por dentro do
+  // WhatsApp. O navegador embutido bloqueia o armazenamento que o login
+  // do Google usa, e a mensagem original não diz nada de útil.
+  if(/missing initial state|sessionStorage|storage-partitioned|web-storage-unsupported/i.test(txt)
+     || code==='auth/web-storage-unsupported')
+    return 'O navegador bloqueou o armazenamento que o login do Google precisa.<br><br>'
+      +'<strong>Se você abriu por um link do WhatsApp</strong>, toque nos três pontinhos '
+      +'no canto da tela e escolha <strong>&ldquo;Abrir no navegador&rdquo;</strong>.<br><br>'
+      +'Se não foi esse o caso, saia da navegação anônima ou libere os cookies para este site.';
+
+  const m={
+    'auth/popup-blocked':'O navegador bloqueou a janela de login. Permita pop-ups para este site e tente de novo.',
+    'auth/popup-closed-by-user':'',
+    'auth/cancelled-popup-request':'',
+    'auth/network-request-failed':'Erro de conexão. Verifique sua internet.',
+    'auth/unauthorized-domain':'Este endereço não está autorizado no Firebase. Avise o responsável pelo sistema.',
+    'auth/operation-not-supported-in-this-environment':
+      'O login não funciona abrindo o arquivo direto do computador. Use o endereço do site.',
+    'auth/api-key-not-valid':'As credenciais do sistema estão erradas. Avise o responsável.',
+    'auth/too-many-requests':'Muitas tentativas seguidas. Espere alguns minutos e tente de novo.'
+  };
+  if(code in m) return m[code];
+  return 'Erro ao autenticar. '+esc(txt);
+}
+
+async function signInGoogle(){
+  const btn=document.getElementById('google-btn');
+  btn.textContent='Conectando...';btn.disabled=true;
+  try{
+    const p=new firebase.auth.GoogleAuthProvider();
+    p.setCustomParameters({prompt:'select_account'});
+    await auth.signInWithPopup(p);
+  }catch(err){
+    btn.textContent='Entrar com Google';btn.disabled=false;
+    const msg=authErrorMessage(err);
+    if(msg) showEl('auth-error',`<div class="alert alert-danger">${msg}</div>`);
+  }
+}
+function logout(){
+  if(!confirm('Sair da conta?'))return;
+  _listenersOn=false;
+  _unsubs.forEach(u=>{try{u();}catch(_){}}); _unsubs=[];
+  bookings=[];users=[];userLimits={};
+  window._pendingProfile=null;
+  hide('profile-modal');hide('name-picker-screen');
+  auth.signOut();
+}
+
+async function loadOrCreateProfile(user){
+  const ref=db.collection('users').doc(user.uid);
+  const snap=await ref.get();
+  // Quem ainda não foi liberado não consegue ler a lista de usuários, e
+  // é esperado que esta chamada falhe para essas pessoas.
+  try{ await loadUsers(); }catch(e){ users=[]; }
+  if(snap.exists){
+    const d=snap.data();
+    const isAdm=ADMIN_EMAILS.includes(user.email)||d.isAdmin;
+    if(isAdm&&!d.isAdmin){ try{ await ref.update({isAdmin:true}); }catch(e){} }
+    currentUser={id:user.uid,...d,isAdmin:isAdm};
+    if(!estaLiberado(currentUser)){ mostrarAguardando(); return true; }
+    return false; // usuário existente e liberado — entra direto
+  }else{
+    // Novo usuário — mostra o cadastro
+    const sug=user.displayName||user.email.split('@')[0];
+    const inp=document.getElementById('picker-name');
+    if(inp)inp.value=sug;
+    const aviso=document.getElementById('picker-liberacao');
+    if(aviso){
+      aviso.style.display=entraDireto(user.email)?'none':'block';
+      aviso.innerHTML=`<div class="alert alert-warn">${ico('clock','ico-sm')}
+        Seu e-mail não é de um domínio liberado automaticamente. O cadastro será
+        enviado para aprovação de um responsável, e você receberá acesso assim que
+        ele aprovar.</div>`;
+    }
+    hide('login-screen');
+    show('name-picker-screen');
+    window._pendingProfile={
+      uid:user.uid,
+      email:user.email,
+      // Ninguém mais vira administrador só por ser o primeiro a entrar:
+      // numa instalação nova, bastava divulgar o link antes de o
+      // responsável fazer o primeiro acesso.
+      isAdmin:ADMIN_EMAILS.includes(user.email),
+      aprovado:entraDireto(user.email)
+    };
+    return true; // aguardando confirmName()
+  }
+}
+
+// Tela de espera: a pessoa está cadastrada mas ainda não foi liberada.
+// Enquanto isso ela não vê reserva nenhuma — e as regras do Firestore
+// garantem isso no servidor, não só aqui.
+function mostrarAguardando(){
+  hide('login-screen'); hide('app'); hide('name-picker-screen');
+  const el=document.getElementById('aguardando-screen');
+  if(el){
+    const quem=document.getElementById('aguardando-email');
+    if(quem) quem.textContent=currentUser?.email||'';
+    el.style.display='block';
+  }
+}
+
+async function confirmName(){
+  const name=(document.getElementById('picker-name').value||'').trim();
+  const errEl=document.getElementById('picker-error');
+  errEl.style.display='none';
+  if(name.length<2){
+    errEl.innerHTML=`<div class="alert alert-danger">${ico('warn','ico-sm')} Informe um nome com pelo menos 2 caracteres.</div>`;
+    errEl.style.display='block';return;
+  }
+  if(users.find(u=>(u.name||'').toLowerCase()===name.toLowerCase())){
+    errEl.innerHTML=`<div class="alert alert-danger">${ico('warn','ico-sm')} Já existe um usuário com esse nome. Escolha outro.</div>`;
+    errEl.style.display='block';return;
+  }
+  const btn=document.getElementById('confirm-name-btn');
+  btn.textContent='Entrando...';btn.disabled=true;
+  try{
+    const p=window._pendingProfile;
+    const profile={name,email:p.email,isAdmin:p.isAdmin,aprovado:p.aprovado,
+      isExternal:!dominioLiberado(p.email),lab:'',createdAt:new Date().toISOString()};
+    await db.collection('users').doc(p.uid).set(profile);
+    currentUser={id:p.uid,...profile};
+    window._pendingProfile=null;
+    hide('name-picker-screen');
+    if(!estaLiberado(currentUser)){ mostrarAguardando(); return; }
+    try{ await loadUsers(); }catch(e){ users=[]; }
+    startApp();
+  }catch(err){
+    errEl.innerHTML=`<div class="alert alert-danger">Erro: ${esc(errMsg(err))}</div>`;
+    errEl.style.display='block';
+    btn.textContent='Confirmar e entrar';btn.disabled=false;
+  }
+}
+
+function openProfile(){
+  if(!currentUser)return;
+  document.getElementById('profile-name').value=currentUser.name||'';
+  document.getElementById('profile-lab').value=currentUser.lab||'';
+  document.getElementById('profile-error').style.display='none';
+  show('profile-modal');
+}
+
+async function saveProfile(){
+  const newName=(document.getElementById('profile-name').value||'').trim();
+  const newLab=(document.getElementById('profile-lab').value||'').trim();
+  const errEl=document.getElementById('profile-error');
+  errEl.style.display='none';
+  if(newName.length<2){
+    errEl.innerHTML=`<div class="alert alert-danger">${ico('warn','ico-sm')} Nome muito curto.</div>`;
+    errEl.style.display='block';return;
+  }
+  const dup=users.find(u=>u.id!==currentUser.id&&(u.name||'').toLowerCase()===newName.toLowerCase());
+  if(dup){
+    errEl.innerHTML=`<div class="alert alert-danger">${ico('warn','ico-sm')} Já existe um usuário com esse nome.</div>`;
+    errEl.style.display='block';return;
+  }
+  const btn=document.getElementById('profile-save-btn');
+  btn.textContent='Salvando...';btn.disabled=true;
+  const oldName=currentUser.name;
+  try{
+    await db.collection('users').doc(currentUser.id).update({name:newName,lab:newLab||''});
+    // Renomeia reservas futuras (e de hoje) com o nome antigo
+    if(oldName!==newName){
+      // Acerta o nome nas reservas que ainda vão acontecer. As antigas
+      // ficam com o nome da época, que é o certo para o histórico.
+      const today=fmtDate(new Date());
+      const toRename=bookings.filter(b=>b.user===oldName&&b.endDate>=today).slice(0,200);
+      let falhas=0;
+      for(const b of toRename){
+        try{ await db.collection('bookings').doc(b.id).update({user:newName,uid:currentUser.id}); }
+        catch(e){ falhas++; console.warn('rename booking:',e); }
+      }
+      if(falhas) toast(`${falhas} reserva(s) ficaram com o nome antigo`,'warn');
+    }
+    currentUser.name=newName;currentUser.lab=newLab;
+    document.getElementById('top-name').textContent=newName+(newLab?` (${newLab})`:'');
+    document.getElementById('top-avatar').textContent=initials(newName);
+    hide('profile-modal');
+  }catch(err){
+    errEl.innerHTML=`<div class="alert alert-danger">Erro: ${esc(errMsg(err))}</div>`;
+    errEl.style.display='block';
+  }finally{
+    btn.textContent='Salvar';btn.disabled=false;
+  }
+}
+
+async function loadUsers(){const s=await db.collection('users').orderBy('name').get();users=s.docs.map(d=>({id:d.id,...d.data()}));}
+
+let _listenersOn=false, _unsubs=[];
+function startApp(){
+  hide('login-screen');show('app');
+  document.getElementById('top-avatar').textContent=initials(currentUser.name);
+  document.getElementById('top-avatar').className='avatar'+(currentUser.isAdmin?' admin':'');
+  document.getElementById('top-name').textContent=currentUser.name+(currentUser.lab?` (${currentUser.lab})`:'');
+  if(currentUser.isAdmin)document.getElementById('admin-tab').style.display='block';
+  if(!_listenersOn){ _listenersOn=true; listenEquipment();listenBookings();listenUsers();listenUsage();listenUserLimits(); }
+  renderTimeline();populateFilters();
+  prepararHoras();
+  document.getElementById('bk-start-hour').value=8;
+  document.getElementById('bk-end-hour').value=12;
+}
+
+// Preenche as 24 opções dos campos de hora.
+//
+// Isto ficava solto no fim do showApp, e aí abrir o formulário antes de o
+// showApp terminar deixava os dois campos SEM opção nenhuma: atribuir
+// .value a um select vazio não faz nada, em silêncio, e o formulário
+// abria com a hora em branco. Hoje quem precisa das opções chama esta
+// função, que é idempotente — não depende mais da ordem de inicialização.
+function prepararHoras(){
+  const hs=Array.from({length:24},(_,i)=>`<option value="${i}">${pad(i)}:00</option>`).join('');
+  ['bk-start-hour','bk-end-hour'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el && el.options.length!==24) el.innerHTML=hs;
+  });
+}
+
+// ═══════════════════════════════════
+// FIRESTORE LISTENERS
+// ═══════════════════════════════════
+
+// ── Quando o banco recusa uma leitura ─────────────────────────
+//
+// Cada listener tratava o próprio erro com console.error e mais nada. O
+// efeito era o pior possível: a lista ficava VAZIA e a tela desenhava
+// normalmente. Para quem usa, "não há reserva nenhuma" e "não consegui
+// ler as reservas" são a mesma imagem. Em 08/12/2026 isso aconteceu no
+// sistema do LBEA e custou uma manhã achando que os dados tinham sumido.
+// Agora qualquer recusa aparece na tela e diz o que é.
+const _falhas = new Set();
+function erroDeLeitura(oQue){
+  return err => {
+    console.error(`Falha ao ler ${oQue}:`, err);
+    const negado = err && (err.code === 'permission-denied'
+      || /permission|insufficient/i.test(err.message || ''));
+    _falhas.add(oQue);
+    const el = document.getElementById('falha-leitura');
+    if(!el) return;
+    const lista = [..._falhas].join(', ');
+    el.innerHTML = negado
+      ? `<b>Sem permissão para ler ${esc(lista)}.</b>`
+        + `<span class="det">A tela está em branco por falta de permissão, não por falta de dados — `
+        + `nada foi apagado. Avise quem administra o sistema: é o arquivo de regras do Firebase.</span>`
+      : `<b>Não foi possível carregar ${esc(lista)}.</b>`
+        + `<span class="det">O que aparece abaixo pode estar incompleto. Recarregue a página.</span>`;
+    el.hidden = false;
+  };
+}
+
+// Catálogo de equipamentos.
+//
+// Enquanto a coleção estiver vazia, vale a lista de partida do código.
+// O teste `snap.docs && snap.docs.length` é de propósito: já aconteceu de
+// uma leitura vazia apagar o catálogo inteiro e deixar a agenda sem
+// nenhum equipamento para desenhar.
+function listenEquipment(){
+  _unsubs.push(db.collection('equipment').onSnapshot(snap=>{
+    _equipDoBanco = !!(snap.docs && snap.docs.length);
+    if(_equipDoBanco){
+      EQUIPMENTS=snap.docs
+        .map(d=>normalizaEq({id:d.id,...d.data()}))
+        .sort((a,b)=>a.ordem-b.ordem || a.name.localeCompare(b.name,'pt'));
+    } else {
+      EQUIPMENTS=EQUIPAMENTOS_PADRAO.map(normalizaEq);
+    }
+    // O equipamento que estava selecionado pode ter sido excluído.
+    if(!eqExiste(currentEq)) currentEq=EQUIPMENTS.length?EQUIPMENTS[0].id:'';
+    renderTimeline();
+    populateFilters();
+    if(document.getElementById('panel-admin').classList.contains('active'))renderAdmin();
+  },erroDeLeitura('o catálogo de equipamentos')));
+}
+
+function listenBookings(){
+  _unsubs.push(db.collection('bookings').onSnapshot(s=>{
+    bookings=s.docs.map(d=>({id:d.id,...d.data()}));
+    renderTimeline();
+    if(document.getElementById('panel-reservas').classList.contains('active'))renderReservas();
+    if(document.getElementById('panel-status').classList.contains('active'))renderStatus();
+    if(document.getElementById('panel-admin').classList.contains('active'))renderAdmin();
+    // Update pending badge
+    const pending=bookings.filter(b=>b.pending).length;
+    const badge=document.getElementById('pending-badge');
+    if(badge&&currentUser?.isAdmin){
+      badge.style.display=pending>0?'inline':'none';
+      badge.textContent=pending;
+    }
+  },erroDeLeitura('as reservas')));
+}
+function listenUsers(){
+  _unsubs.push(db.collection('users').onSnapshot(s=>{
+    users=s.docs.map(d=>({id:d.id,...d.data()}));
+    syncUserSelect();
+    if(document.getElementById('panel-admin').classList.contains('active'))renderAdminUsers();
+  },erroDeLeitura('os usuários')));
+}
+function listenUsage(){
+  _unsubs.push(db.collection('config').doc('usage').onSnapshot(s=>{
+    if(s.exists)usage={...usage,...s.data()};
+    if(document.getElementById('panel-status').classList.contains('active'))renderUsage();
+    if(document.getElementById('panel-admin').classList.contains('active'))renderAdminUsage();
+  },erroDeLeitura('o uso do equipamento')));
+}
+
+// ═══════════════════════════════════
+// USER LIMITS
+// ═══════════════════════════════════
+function listenUserLimits(){
+  _unsubs.push(db.collection('userLimits').onSnapshot(snap=>{
+    userLimits={};
+    snap.docs.forEach(d=>{ userLimits[d.id]={...d.data()}; });
+    if(document.getElementById('panel-admin').classList.contains('active'))renderAdminLimits();
+  },erroDeLeitura('os limites de horas')));
+}
+
+function currentMonth(){
+  const n=new Date();
+  return `${n.getFullYear()}-${pad(n.getMonth()+1)}`;
+}
+
+// Horas de uma reserva, em horas decimais
+function horasDaReserva(b){
+  const ini=new Date(b.startDate+'T'+pad(b.startHour||0)+':00');
+  const fim=new Date(b.endDate+'T'+pad(b.endHour||0)+':00');
+  const h=(fim-ini)/3600000;
+  return isFinite(h)&&h>0 ? h : 0;
+}
+
+// Quanto de uma reserva cai dentro de um mês ('YYYY-MM').
+// Uma reserva que começa em 30 de novembro e termina em 2 de dezembro
+// divide as horas entre os dois meses, em vez de jogar tudo no mês em
+// que foi criada.
+function horasNoMes(b, mes){
+  const ini=new Date(b.startDate+'T'+pad(b.startHour||0)+':00');
+  const fim=new Date(b.endDate+'T'+pad(b.endHour||0)+':00');
+  if(!isFinite(ini)||!isFinite(fim)||fim<=ini) return 0;
+  const [ano,m]=mes.split('-').map(Number);
+  if(!ano||!m) return 0;
+  const mesIni=new Date(ano,m-1,1);
+  const mesFim=new Date(ano,m,1);          // primeiro instante do mês seguinte
+  const a=Math.max(ini,mesIni), z=Math.min(fim,mesFim);
+  return z>a ? (z-a)/3600000 : 0;
+}
+
+// Horas que a pessoa usou no mês, SOMADAS DAS PRÓPRIAS RESERVAS.
+//
+// Antes este número vinha de um total guardado em userLimits, somado a
+// cada reserva nova. Ele só crescia: cancelar uma reserva não devolvia
+// as horas, encurtar não acertava a conta, e duas pessoas reservando ao
+// mesmo tempo perdiam uma a soma da outra, porque era ler-e-escrever
+// sem transação. Somar na hora resolve os três de uma vez, e as
+// reservas já estão todas em memória.
+//
+// Só conta o que pesa no limite: experimentos (não manutenção) em
+// equipamento com limite de horas, e que não estejam recusados.
+function getUserHoursThisMonth(uid, mes){
+  const alvo=mes||currentMonth();
+  const u=users.find(x=>x.id===uid);
+  const nome=u?u.name:null;
+  return bookings.reduce((total,b)=>{
+    if(b.bookingType==='manutencao') return total;
+    if(!eqInfo(eqDaReserva(b)).hourLimit) return total;
+    // reservas antigas identificam o dono pelo nome; as novas trazem uid
+    const minha = b.uid ? b.uid===uid : (nome && b.user===nome);
+    if(!minha) return total;
+    return total + horasNoMes(b, alvo);
+  },0);
+}
+
+function getUserLimit(uid){
+  const l=userLimits[uid]?.limit;
+  return (typeof l==='number'&&l>0) ? l : DEFAULT_LIMIT;
+}
+
+async function setUserLimit(uid,name){
+  const cur=getUserLimit(uid);
+  const val=prompt(`Limite mensal de horas para ${name} (atual: ${cur}h):`,cur);
+  if(val===null)return;
+  const n=parseInt(val,10);
+  if(!isFinite(n)||n<=0||n>744){            // 744 h = um mês inteiro
+    alert('Informe um número de horas entre 1 e 744.');
+    return;
+  }
+  try{
+    // Só o limite fica guardado. As horas usadas são somadas das
+    // reservas toda vez que a tela precisa do número.
+    await withTimeout(db.collection('userLimits').doc(uid).set({limit:n},{merge:true}),
+                      10000,'ajustar o limite');
+    toast(`Limite de ${name}: ${n}h/mês`,'sliders');
+  }catch(err){ alert('Erro: '+errMsg(err)); }
+}
+
+async function approvePending(id){
+  const b=bookings.find(x=>x.id===id);
+  try{
+    await withTimeout(db.collection('bookings').doc(id).update({pending:false,approvedBy:currentUser.name,approvedAt:new Date().toISOString()}),10000,'aprovar');
+    toast(`Reserva de ${b?.user||'usuário'} aprovada`);
+  }catch(err){ alert('Erro ao aprovar: '+errMsg(err)); }
+}
+
+async function rejectPending(id,user){
+  if(!confirm(`Recusar reserva de ${user}?`))return;
+  try{
+    await withTimeout(db.collection('bookings').doc(id).delete(),10000,'recusar');
+    toast('Reserva recusada','x');
+  }catch(err){ alert('Erro ao recusar: '+errMsg(err)); }
+}
+
+// ═══════════════════════════════════
+// TABS
+// ═══════════════════════════════════
+function switchTab(el){
+  document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  el.classList.add('active');
+  const tab=el.dataset.tab;
+  document.getElementById('panel-'+tab).classList.add('active');
+  if(tab==='reservas')renderReservas();
+  if(tab==='status')renderStatus();
+  if(tab==='admin')renderAdmin();
+}
+
+// ═══════════════════════════════════
+// TIMELINE
+// ═══════════════════════════════════
+function getWeekStart(date){
+  const d=new Date(date);
+  const day=d.getDay();
+  d.setDate(d.getDate()-day);
+  d.setHours(0,0,0,0);
+  return d;
+}
+function changeWeek(dir){weekStart=new Date(weekStart);weekStart.setDate(weekStart.getDate()+dir*7);renderTimeline();}
+function goToday2(){weekStart=getWeekStart(new Date());renderTimeline();}
+
+const DAYS_PT=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+const MONTHS_SHORT=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+
+// ── Drag-to-select state ──
+let dragState=null; // {startDate, startHour, active}
+
+function renderEqSelector(){
+  const el=document.getElementById('eq-selector');
+  if(!el)return;
+  el.innerHTML=EQUIPMENTS.map(e=>{
+    const sel=e.id===currentEq;
+    return `<div class="eq-sel-btn${sel?' sel':''}" style="${sel?`background:${e.color}`:''}" onclick="selectEq('${e.id}')">${esc(e.name)}</div>`;
+  }).join('');
+  // Update rules box — only Varioskan has the 2-day rule
+  const rb=document.getElementById('rules-box');
+  if(rb){
+    // O texto de regras é do equipamento e o administrador escreve o
+    // dele na aba Admin. Antes era um if preso ao id 'varioskan', o que
+    // queria dizer que acrescentar um aparelho novo com regra própria
+    // exigia editar este arquivo.
+    const e=eqInfo(currentEq);
+    const texto=e.regras||'Confirme a agenda antes de reservar e libere o equipamento no horário.';
+    rb.innerHTML=`${ico('info','ico-sm')} <strong>${esc(e.name)}:</strong> ${esc(texto)}`;
+    rb.style.display='block';
+  }
+}
+
+function selectEq(id){
+  currentEq=id;
+  renderEqSelector();
+  renderTimeline();
+}
+
+// Visão da aba Agenda: 'horas' (um equipamento, 24h × 7 dias) ou
+// 'geral' (todos os equipamentos em linha, 7 dias em coluna).
+let calVisao='horas';
+
+function setVisao(v){
+  calVisao=v;
+  document.querySelectorAll('.vis-btn').forEach(b=>
+    b.classList.toggle('active', b.dataset.vis===v));
+  renderTimeline();
+}
+
+// Roteador. Todas as chamadas antigas (e o listener do banco) continuam
+// chamando renderTimeline, e é ele que decide o que desenhar.
+function renderTimeline(){
+  const geral=calVisao==='geral';
+  const mostra=(id,v)=>{const el=document.getElementById(id); if(el) el.hidden=!v;};
+  mostra('wrap-horas',!geral);
+  mostra('grade-eq',geral);
+  mostra('ge-legenda',geral);
+  // O seletor de equipamento e o quadro de regras são de um equipamento
+  // só; na visão geral não têm o que dizer.
+  const sel=document.getElementById('eq-selector');
+  const rb=document.getElementById('rules-box');
+  if(sel) sel.style.display=geral?'none':'';
+  if(rb) rb.style.display=geral?'none':'';
+  return geral ? renderSemanaGeral() : renderGradeHoras();
+}
+
+function renderGradeHoras(){
+  renderEqSelector();
+  const todayStr=fmtDate(new Date());
+  const days=Array.from({length:7},(_,i)=>{
+    const d=new Date(weekStart);d.setDate(d.getDate()+i);return d;
+  });
+  const ws=days[0],we=days[6];
+  document.getElementById('week-title').textContent=
+    `${ws.getDate()} ${MONTHS_SHORT[ws.getMonth()]} – ${we.getDate()} ${MONTHS_SHORT[we.getMonth()]} ${we.getFullYear()}`;
+
+  let html='';
+  html+=`<div class="tg-header"><div class="tg-time-col">Hora</div>`;
+  days.forEach(d=>{
+    const ds=fmtDate(d);
+    const isToday=ds===todayStr;
+    const fds=[0,6].includes(d.getDay());
+    html+=`<div class="tg-day-header${isToday?' today-col':''}${fds?' fds':''}" onclick="openNew('${ds}',null)">${DAYS_PT[d.getDay()]}<br><span style="font-size:12px;font-weight:700">${d.getDate()}/${d.getMonth()+1}</span></div>`;
+  });
+  html+='</div>';
+
+  // For each column (day), build merged booking spans
+  // Map: dayStr -> array of {booking, startH, endH (within this day)}
+  const dayBookings={};
+  // Só as reservas do equipamento selecionado QUE TOCAM esta semana.
+  // Sem este recorte, desenhar a agenda varria todas as reservas de
+  // todos os tempos, 24 vezes por dia da semana — e a agenda se
+  // redesenha a cada mudança no banco.
+  const semIni=fmtDate(days[0]), semFim=fmtDate(days[6]);
+  const eqBookings=bookings.filter(b=>
+    (eqDaReserva(b))===currentEq
+    && String(b.startDate||'')<=semFim
+    && String(b.endDate||'')>=semIni);
+  days.forEach(d=>{
+    const ds=fmtDate(d);
+    dayBookings[ds]=[];
+    eqBookings.forEach(b=>{
+      // Find hours this booking covers on this day
+      const hours=[];
+      for(let h=0;h<24;h++){
+        if(coversHour(b,ds,h)) hours.push(h);
+      }
+      if(hours.length>0){
+        dayBookings[ds].push({b, hours, startH:hours[0], endH:hours[hours.length-1]+1});
+      }
+    });
+  });
+
+  // A hora em que estamos, para a marca de "agora" na coluna de hoje
+  const horaAgora=new Date().getHours();
+
+  // Desenha linha por linha.
+  //
+  // A cor da reserva não é mais um bloco posicionado em pixels sobre a
+  // grade: cada hora ocupada pinta a sua própria célula, e o rótulo aparece
+  // só na primeira hora do dia. Trocar pixels por células resolve três
+  // coisas de uma vez — a reserva não desalinha quando a linha muda de
+  // altura (fonte maior, tela estreita), duas reservas sobrepostas não se
+  // escondem uma atrás da outra, e nada aqui depende de a linha ter
+  // exatamente 28px, que era uma constante repetida no CSS e no JS.
+  for(let h=0;h<24;h++){
+    html+=`<div class="tg-row"><div class="tg-hour-label">${pad(h)}h</div>`;
+    days.forEach(d=>{
+      const ds=fmtDate(d);
+      const aqui=dayBookings[ds].filter(x=>x.hours.includes(h));
+      const ocupada=aqui.length>0;
+      const fds=[0,6].includes(d.getDay());
+      const agora=ds===todayStr&&h===horaAgora;
+
+      // Classe de cor: a primeira reserva da célula manda na cor de fundo.
+      let corCls='';
+      if(ocupada){
+        const b0=aqui[0].b;
+        corCls=b0.pending?' bk-pending':b0.bookingType==='manutencao'?' bk-manut':' bk-exp';
+      }
+
+      // Onde a faixa colorida abre e fecha a borda: só onde a reserva
+      // realmente começa e termina, não na virada do dia. Assim uma reserva
+      // que atravessa a meia-noite aparece como uma faixa contínua.
+      let bordas='';
+      if(ocupada){
+        const b0=aqui[0].b;
+        const ant=h===0?{date:somaDiasStr(ds,-1),hour:23}:{date:ds,hour:h-1};
+        const prox=proximaHora(ds,h);
+        if(!coversHour(b0,ant.date,ant.hour)) bordas+=' tg-ini';
+        if(!coversHour(b0,prox.date,prox.hour)) bordas+=' tg-fim';
+      }
+
+      // Rótulo na primeira hora que a reserva ocupa NESTE dia — não só na
+      // primeira hora da reserva. Sem isso, uma reserva que começa na
+      // segunda e vai até terça apareceria sem nome na coluna de terça.
+      let conteudo='';
+      aqui.filter(x=>x.startH===h).forEach(({b,startH,endH})=>{
+        const vemDeAntes=coversHour(b,somaDiasStr(ds,-1),23);
+        const segueDepois=coversHour(b,somaDiasStr(ds,1),0);
+        const nome=esc(String(b.user||'').split(' ')[0]);
+        const marca=b.bookingType==='manutencao'?ico('wrench','ico-xs')+' '
+                  :(b.pending?ico('clock','ico-xs')+' ':'')
+                   +(b.roomLightOff?ico('moon','ico-xs')+' ':'');
+        // O horário escrito no rótulo é o do DIA que está sendo olhado, não
+        // o da reserva inteira. Numa reserva de um dia e meio, a coluna de
+        // segunda diz "08h →" e a de terça "→ 20h": lendo a coluna, a
+        // pessoa vê onde aquele pedaço começa e onde termina, e a seta diz
+        // que ele continua. Antes isto escrevia "08–00h↓", que dava a
+        // entender que a reserva acabava à meia-noite.
+        const texto = vemDeAntes && segueDepois ? 'dia todo'
+                    : vemDeAntes ? `→ ${pad(endH)}h`
+                    : segueDepois ? `${pad(startH)}h →`
+                    : endH-startH>1 ? `${pad(startH)}–${pad(endH)}h`
+                    : '';
+        const faixa = texto ? `<span class="tg-faixa">${texto}</span>` : '';
+        conteudo+=`<div class="tg-rotulo" onclick="event.stopPropagation();openEdit('${jsq(b.id)}')"`
+          +` title="${esc(b.user)}${b.lab?' · '+esc(b.lab):''} · ${esc(getDuration(b))}`
+          +`${b.roomLightOff?' · LUZ DA SALA DESLIGADA':''}">`
+          +`<strong>${marca}${nome}${b.lab?` (${esc(b.lab)})`:''}</strong>${faixa}</div>`;
+      });
+
+      html+=`<div class="tg-cell${ocupada?' occupied':''}${corCls}${bordas}`
+        +`${fds?' fds':''}${agora?' tg-agora':''}"`
+        +` data-date="${ds}" data-hour="${h}" onmousedown="startDrag('${ds}',${h},event)"`
+        +` onmouseenter="moveDrag('${ds}',${h})" onmouseup="endDrag()"`
+        +`${ocupada?'':` onclick="openNew('${ds}',${h})"`}>${conteudo}</div>`;
+    });
+    html+='</div>';
+  }
+  const grid=document.getElementById('timeline-grid');
+  if(grid)grid.innerHTML=html;
+
+  // Impede a seleção de texto enquanto se arrasta pela grade.
+  // O listener é registrado UMA vez: antes ele era adicionado a cada
+  // desenho da agenda, e a agenda se redesenha a cada mudança no banco —
+  // depois de uma manhã de uso eram centenas de listeners no mesmo
+  // elemento, todos fazendo a mesma coisa.
+  if(grid&&!grid.dataset.semSelecao){
+    grid.dataset.semSelecao='1';
+    grid.addEventListener('selectstart',e=>e.preventDefault());
+  }
+}
+
+// ═══════════════════════════════════
+// VISÃO GERAL DA SEMANA
+// equipamentos nas linhas, dias nas colunas
+// ═══════════════════════════════════
+
+// Largura a partir da qual o primeiro nome cabe na célula. Abaixo disso a
+// célula vira indicador de ocupação, em vez de truncar o nome e mostrar
+// "Dan…" — que não identifica ninguém.
+function telaEstreita(){ return window.innerWidth < 620; }
+
+const primeiroNome = u => String(u||'').trim().split(/\s+/)[0] || '—';
+
+// Classe de cor do chip, pela mesma regra da grade de horas
+const classeGe = b => b.pending ? 'pend'
+  : (b.bookingType==='manutencao' ? 'manut' : '');
+const corDoTipo = b => b.pending ? 'var(--red)'
+  : (b.bookingType==='manutencao' ? 'var(--amber)' : 'var(--purple)');
+
+function renderSemanaGeral(){
+  const todayStr=fmtDate(new Date());
+  const days=Array.from({length:7},(_,i)=>{
+    const d=new Date(weekStart);d.setDate(d.getDate()+i);return d;
+  });
+  const ws=days[0],we=days[6];
+  document.getElementById('week-title').textContent=
+    `${ws.getDate()} ${MONTHS_SHORT[ws.getMonth()]} – ${we.getDate()} ${MONTHS_SHORT[we.getMonth()]} ${we.getFullYear()}`;
+
+  const estreito=telaEstreita();
+  const colunas=`grid-template-columns:${estreito?'96px':'168px'} repeat(7,minmax(0,1fr))`;
+
+  // Mesmo recorte da grade de horas: só as reservas que tocam esta semana.
+  // Sem ele, desenhar a visão geral varreria todas as reservas de todos os
+  // tempos 35 vezes (5 equipamentos × 7 dias) a cada mudança no banco.
+  const semIni=fmtDate(days[0]), semFim=fmtDate(days[6]);
+  const daSemana=bookings.filter(b=>
+    String(b.startDate||'')<=semFim && String(b.endDate||'')>=semIni);
+
+  let html=`<div class="ge-linha ge-cab" style="${colunas}"><div class="ge-nome"></div>`
+    +days.map(d=>{
+        const ds=fmtDate(d);
+        return `<div class="ge-cel${ds===todayStr?' hoje':''}" style="cursor:default">`
+          +`${DAYS_PT[d.getDay()]} ${d.getDate()}</div>`;
+      }).join('')+'</div>';
+
+  EQUIPMENTS.forEach(e=>{
+    let celulas='', naLinha=0;
+    days.forEach(d=>{
+      const ds=fmtDate(d);
+      const bks=daSemana.filter(b=>ocupaNoDia(b,e.id,ds));
+      naLinha+=bks.length;
+      celulas+=celulaGeral(bks,e,ds,todayStr,d.getDay(),estreito);
+    });
+    html+=`<div class="ge-linha${naLinha?'':' ge-vazio'}" style="${colunas}">`
+      +`<div class="ge-nome" style="--ge-cor:${e.color}" title="${esc(e.name)} — clique para abrir a grade de horas"`
+      +` onclick="abrirHorasDe('${jsq(e.id)}')">`
+      // O nome vai num span próprio: text-overflow não corta texto solto
+      // dentro de um flex container, e em tela estreita "T. Eppendorf" saía
+      // pela borda sem reticência nenhuma.
+      +`<span class="ge-ponto"></span><span class="ge-rot">${esc(e.short)}</span>`
+      +`</div>${celulas}</div>`;
+  });
+
+  const grade=document.getElementById('grade-eq');
+  if(grade) grade.innerHTML=html;
+
+  const leg=document.getElementById('ge-legenda');
+  if(leg) leg.innerHTML=
+     `<span style="--ev-cor:var(--purple)"><i></i>Experimento</span>`
+    +`<span style="--ev-cor:var(--amber)"><i></i>Manutenção</span>`
+    +`<span style="--ev-cor:var(--red)"><i class="vazia"></i>Aguardando aprovação</span>`
+    +`<span style="color:var(--text3)">Clique no nome do equipamento para ver a grade de horas dele.</span>`;
+}
+
+function celulaGeral(bks,e,ds,todayStr,diaSemana,estreito){
+  const fds=[0,6].includes(diaSemana);
+  const cls='ge-cel'+(ds===todayStr?' hoje':'')+(fds?' fds':'');
+  const abrir=`onclick="openNew('${ds}',null,null,null,'${jsq(e.id)}')"`;
+  if(!bks.length) return `<div class="${cls}" ${abrir} title="Livre — clique para reservar"></div>`;
+
+  if(estreito){
+    const b0=bks[0];
+    return `<div class="${cls}" ${abrir}><div class="ge-marca ${classeGe(b0)}"`
+      +` style="--ev-cor:${corDoTipo(b0)}"><span class="ge-bolha"></span>`
+      +`${bks.length>1?bks.length:''}</div></div>`;
+  }
+
+  const chips=bks.slice(0,3).map(b=>
+    `<div class="ge-chip ${classeGe(b)}" style="--ev-cor:${corDoTipo(b)}"`
+    +` title="${esc(b.user)}${b.lab?' · '+esc(b.lab):''} · ${esc(getDuration(b))}"`
+    +` onclick="event.stopPropagation();openEdit('${jsq(b.id)}')">`
+    +`${b.bookingType==='manutencao'?ico('wrench','ico-xs')+' ':''}${esc(primeiroNome(b.user))}</div>`
+  ).join('');
+  const resto=bks.length>3?`<div class="ge-mais">+${bks.length-3}</div>`:'';
+  return `<div class="${cls}" ${abrir}>${chips}${resto}</div>`;
+}
+
+// Clicar no nome do equipamento leva à grade de horas dele
+function abrirHorasDe(id){
+  currentEq=id;
+  setVisao('horas');
+}
+
+// A visão geral muda de forma conforme a largura (nome ou bolinha), então
+// precisa ser redesenhada ao girar o aparelho ou redimensionar a janela.
+let _tmrLargura=null;
+window.addEventListener('resize',()=>{
+  if(calVisao!=='geral')return;
+  clearTimeout(_tmrLargura);
+  _tmrLargura=setTimeout(renderTimeline,150);
+});
+
+// ── Arrastar para selecionar várias horas ──
+//
+// O arrasto não está mais preso a um dia. As duas pontas são instantes, e
+// tudo que está entre elas no tempo entra na seleção — inclusive quando a
+// mão sai do fim de segunda e entra no começo de terça. É assim que se
+// marca um dia e meio de uma vez, sem fazer duas reservas emendadas.
+function startDrag(ds,h,e){
+  // Arrasto só com mouse; em touch o clique simples já abre o modal
+  if(window.matchMedia('(pointer: coarse)').matches)return;
+  const cell=e.currentTarget;
+  if(cell.classList.contains('occupied'))return;
+  dragState={startDate:ds,startHour:h,endDate:ds,endHour:h,active:true};
+  highlightDrag();
+}
+
+function moveDrag(ds,h){
+  if(!dragState||!dragState.active)return;
+  dragState.endDate=ds;
+  dragState.endHour=h;
+  highlightDrag();
+}
+
+function endDrag(){
+  if(!dragState||!dragState.active)return;
+  const f=faixaDoArrasto(dragState.startDate,dragState.startHour,
+                         dragState.endDate,dragState.endHour);
+  dragState.active=false;
+  clearDragHighlight();
+  dragState=null;
+  openNew(f.startDate,f.startHour,f.endHour,f.endDate);
+}
+
+// Pinta a seleção. As células já ocupadas que caírem dentro dela ficam
+// vermelhas: o arrasto continua, mas a pessoa vê antes de soltar que ali
+// tem reserva de outro e que o salvamento vai recusar.
+function highlightDrag(){
+  if(!dragState)return;
+  const a=chaveInstante(dragState.startDate,dragState.startHour);
+  const b=chaveInstante(dragState.endDate,dragState.endHour);
+  const ini=a<=b?a:b, fim=a<=b?b:a;
+  document.querySelectorAll('.tg-cell').forEach(cell=>{
+    const k=chaveInstante(cell.dataset.date,parseInt(cell.dataset.hour));
+    const dentro=k>=ini&&k<=fim;
+    cell.classList.toggle('tg-sel',dentro&&!cell.classList.contains('occupied'));
+    cell.classList.toggle('tg-sel-conflito',dentro&&cell.classList.contains('occupied'));
+  });
+}
+
+function clearDragHighlight(){
+  document.querySelectorAll('.tg-cell').forEach(cell=>{
+    cell.classList.remove('tg-sel','tg-sel-conflito');
+  });
+}
+
+// Soltar o botão fora da grade cancela o arrasto em vez de abrir o modal
+// com uma faixa que a pessoa não terminou de escolher.
+document.addEventListener('mouseup',()=>{
+  if(dragState&&dragState.active){
+    dragState.active=false;
+    clearDragHighlight();
+    dragState=null;
+  }
+});
+
+// Chave comparável de um instante: "2026-12-08" + "14" → "2026-12-0814".
+// Ordenar texto nesse formato dá o mesmo resultado que ordenar no tempo.
+function chaveInstante(data,hora){ return data+pad(hora); }
+
+// Fim da ocupação de uma reserva.
+//
+// Antes isto era `b.endHour||24`, e aí estava o problema: 0 é falso em
+// JavaScript, então quem reservava até as 00:00 do dia seguinte virava
+// "até as 24:00 DAQUELE dia" e bloqueava o dia de fim inteiro para os
+// outros. O teto de 24 existe para reservas antigas gravadas sem o
+// campo, e é só para elas que ele vale agora.
+function fimDaReserva(b){
+  const h = (b.endHour===null||b.endHour===undefined) ? 24 : b.endHour;
+  return chaveInstante(b.endDate,h);
+}
+function inicioDaReserva(b){
+  return chaveInstante(b.startDate, b.startHour||0);
+}
+
+function coversHour(b,dateStr,hour){
+  // Ocupa a célula se   início <= célula < fim
+  const cell=chaveInstante(dateStr,hour);
+  return cell>=inicioDaReserva(b)&&cell<fimDaReserva(b);
+}
+
+// A reserva toca este dia? Serve à visão de semana, que pergunta por dia
+// inteiro e não por hora.
+function ocupaNoDia(b,eqId,ds){
+  if((eqDaReserva(b))!==eqId) return false;
+  // Começa antes de o dia acabar e termina depois de o dia começar.
+  return inicioDaReserva(b) < chaveInstante(ds,24)
+      && fimDaReserva(b)    > chaveInstante(ds,0);
+}
+
+// Soma dias a uma data em texto "2026-12-08", devolvendo texto.
+// Passa por Date ao meio-dia de propósito: à meia-noite, em fuso com
+// horário de verão, somar 24h pode cair no mesmo dia ou pular um.
+function somaDiasStr(ds,n){
+  const d=new Date(ds+'T12:00:00');
+  d.setDate(d.getDate()+n);
+  return fmtDate(d);
+}
+
+// A hora seguinte a esta, atravessando a meia-noite.
+//
+// As horas gravadas vão de 0 a 23, e o fim da reserva é exclusivo. Então o
+// fim de quem ocupa a última hora do dia é 00h do dia SEGUINTE — não "24h"
+// deste dia, que não existe no formulário. Era aqui que clicar na célula
+// das 23h dava "fim deve ser após o início": o fim virava 00h do mesmo dia.
+function proximaHora(ds,h){
+  return h>=23 ? {date:somaDiasStr(ds,1), hour:0} : {date:ds, hour:h+1};
+}
+
+// Converte um arrasto em início e fim de reserva.
+//
+// Os dois pontos vêm na ordem em que a mão passou por eles, que pode ser de
+// baixo para cima e da direita para a esquerda; aqui eles são ordenados no
+// tempo. A célula onde o arrasto terminou é ocupada por inteiro, por isso o
+// fim é a hora seguinte a ela — e é isso que permite um dia e meio contínuo:
+// nada no cálculo exige que as duas pontas estejam no mesmo dia.
+function faixaDoArrasto(d1,h1,d2,h2){
+  const antes = chaveInstante(d1,h1) <= chaveInstante(d2,h2);
+  const ini = antes ? {date:d1,hour:h1} : {date:d2,hour:h2};
+  const ult = antes ? {date:d2,hour:h2} : {date:d1,hour:h1};
+  const fim = proximaHora(ult.date,ult.hour);
+  return {startDate:ini.date, startHour:ini.hour, endDate:fim.date, endHour:fim.hour};
+}
+
+// ═══════════════════════════════════
+// BOOKING MODAL
+// ═══════════════════════════════════
+function openNew(date,hour,endHour,endDate,eqId){
+  editingId=null;bookingType='experimento';
+  prepararHoras();
+  document.getElementById('modal-title').textContent='Nova reserva';
+  populateBkEquipment(eqId||currentEq);
+  const ovCb=document.getElementById('bk-overnight'); if(ovCb) ovCb.checked=false;
+  const rlCb=document.getElementById('bk-room-light-off'); if(rlCb) rlCb.checked=false;
+  document.getElementById('del-btn').style.display='none';
+  document.getElementById('conflict-alert').style.display='none';
+  document.getElementById('bk-notes').value='';
+  document.getElementById('bk-protein').value='';
+  document.getElementById('bk-read-type').value='';
+  document.getElementById('bk-plate').value='';
+  document.getElementById('bk-lab').value=currentUser.lab||'';
+  const d=date||fmtDate(new Date());
+  // Fim da reserva, em ordem de preferência: o que o arrasto escolheu; a
+  // hora seguinte à célula clicada — que pode ser 00h do dia SEGUINTE, e
+  // era aí que clicar nas 23h produzia uma reserva que o salvamento
+  // recusava; ou o padrão 08h–12h quando se abre pelo botão Reservar.
+  const fim = (endHour!=null) ? {date:endDate||d, hour:endHour}
+            : (hour!=null ? proximaHora(d,hour) : {date:d, hour:12});
+  document.getElementById('bk-start-date').value=d;
+  document.getElementById('bk-end-date').value=fim.date;
+  document.getElementById('bk-start-hour').value=hour!=null?hour:8;
+  document.getElementById('bk-end-hour').value=fim.hour;
+  setType('experimento');
+  populateUserSelect();
+  updateDurationLabel();
+  show('booking-modal');
+}
+
+function openEdit(id){
+  const b=bookings.find(x=>x.id===id);
+  if(!b)return;
+  if(b.user!==currentUser.name&&!currentUser.isAdmin){alert('Só o dono ou um admin pode editar.');return;}
+  editingId=id;bookingType=b.bookingType||'experimento';
+  prepararHoras();
+  document.getElementById('modal-title').textContent='Editar reserva';
+  populateBkEquipment(eqDaReserva(b));
+  const ovCb2=document.getElementById('bk-overnight'); if(ovCb2) ovCb2.checked=!!b.overnight;
+  const rlCb2=document.getElementById('bk-room-light-off'); if(rlCb2) rlCb2.checked=!!b.roomLightOff;
+  document.getElementById('del-btn').style.display='block';
+  document.getElementById('conflict-alert').style.display='none';
+  document.getElementById('bk-start-date').value=b.startDate;
+  document.getElementById('bk-end-date').value=b.endDate;
+  document.getElementById('bk-start-hour').value=b.startHour||0;
+  document.getElementById('bk-end-hour').value=b.endHour||0;
+  document.getElementById('bk-notes').value=b.notes||'';
+  document.getElementById('bk-protein').value=b.protein||'';
+  document.getElementById('bk-read-type').value=b.readType||'';
+  document.getElementById('bk-plate').value=b.plate||'';
+  document.getElementById('bk-lab').value=b.lab||'';
+  setType(bookingType);
+  populateUserSelect(b.user);
+  updateDurationLabel();
+  show('booking-modal');
+}
+
+function setType(type){
+  bookingType=type;
+  document.getElementById('tb-exp').className='type-btn'+(type==='experimento'?' sel-exp':'');
+  document.getElementById('tb-manut').className='type-btn'+(type==='manutencao'?' sel-manut':'');
+  document.getElementById('manut-banner').style.display=type==='manutencao'?'block':'none';
+  applyEqFields();
+}
+
+function populateBkEquipment(sel){
+  const s=document.getElementById('bk-equipment');
+  if(!s)return;
+  s.innerHTML=EQUIPMENTS.map(e=>`<option value="${e.id}"${e.id===(sel||currentEq)?' selected':''}>${esc(e.name)}</option>`).join('');
+}
+
+function onBkEqChange(){
+  applyEqFields();
+}
+
+function applyEqFields(){
+  const eqId=document.getElementById('bk-equipment')?.value||currentEq;
+  const e=eqInfo(eqId);
+  // Exp fields (leitura/placa/proteína) only for equipment with expFields AND type experimento
+  document.getElementById('exp-fields').style.display=(e.expFields&&bookingType==='experimento')?'block':'none';
+  // Overnight: só nos aparelhos que o administrador marcou como tal
+  // (os termocicladores, de partida).
+  document.getElementById('overnight-field').style.display=e.overnight?'block':'none';
+  if(!e.overnight){
+    const cb=document.getElementById('bk-overnight');
+    if(cb) cb.checked=false;
+  }
+  aplicarOvernight();
+}
+
+// Reação overnight: o aparelho fica ocupado da hora de início até a hora
+// em que a manhã seguinte o libera.
+//
+// Quem marca não precisa calcular a data de fim nem lembrar de avançar o
+// dia — que é exatamente o passo em que se errava, e o erro aparecia
+// como "fim deve ser após o início", sem dizer o que fazer.
+function aplicarOvernight(){
+  const cb=document.getElementById('bk-overnight');
+  const campoEq=document.getElementById('bk-equipment');
+  if(!cb||!campoEq) return;
+  const e=eqInfo(campoEq.value);
+  const dFim=document.getElementById('bk-end-date');
+  const hFim=document.getElementById('bk-end-hour');
+  const ligado=cb.checked&&e.overnight;
+
+  if(ligado){
+    const ini=document.getElementById('bk-start-date').value;
+    if(ini){
+      dFim.value=somaDiasStr(ini,1);
+      hFim.value=String(e.overnightFreeHour);
+    }
+  }
+  // Os campos de fim ficam travados enquanto a opção está marcada: quem
+  // mexesse neles depois desfaria em silêncio o que a opção prometeu.
+  dFim.disabled=ligado;
+  hFim.disabled=ligado;
+
+  const aj=document.getElementById('overnight-ajuda');
+  if(aj) aj.textContent = ligado
+    ? `A reserva vai até ${pad(e.overnightFreeHour)}:00 do dia seguinte — é quando o aparelho fica livre para a próxima pessoa.`
+    : `Marque se a reação vai virar a noite. O fim é calculado sozinho: ${pad(e.overnightFreeHour)}:00 da manhã seguinte.`;
+  // Os campos mudaram por código, e atribuir .value não dispara o evento
+  // 'change' que atualiza a duração. Sem esta chamada, uma reserva de
+  // 18h às 09h do dia seguinte continuava escrita como "Duração: 1h".
+  updateDurationLabel();
+}
+
+function populateUserSelect(sel){
+  const s=document.getElementById('bk-user');
+  const selUser=sel||currentUser.name;
+  s.innerHTML=users.map(u=>`<option value="${esc(u.name)}"${u.name===selUser?' selected':''}>${esc(u.name)}${u.lab?' ('+esc(u.lab)+')':''}</option>`).join('');
+  const lock=document.getElementById('bk-user-lock');
+  if(!currentUser.isAdmin){s.value=currentUser.name;s.disabled=true;lock.style.display='block';}
+  else{s.disabled=false;lock.style.display='none';}
+}
+
+function syncUserSelect(){
+  if(document.getElementById('booking-modal').style.display!=='none'){
+    const cur=document.getElementById('bk-user').value;
+    populateUserSelect(cur);
+  }
+}
+
+function updateDurationLabel(){
+  const sd=document.getElementById('bk-start-date').value;
+  const sh=parseInt(document.getElementById('bk-start-hour').value)||0;
+  const ed=document.getElementById('bk-end-date').value;
+  const eh=parseInt(document.getElementById('bk-end-hour').value)||0;
+  if(!sd||!ed)return;
+  const start=new Date(sd+'T'+pad(sh)+':00');
+  const end=new Date(ed+'T'+pad(eh)+':00');
+  const diffH=Math.round((end-start)/3600000);
+  const label=document.getElementById('duration-label');
+  const warn=document.getElementById('days-warn');
+  if(diffH<=0){label.textContent='';warn.style.display='none';return;}
+  const days=Math.floor(diffH/24);
+  const hrs=diffH%24;
+  // Monta as partes e junta, em vez de intercalar um espaço fixo entre
+  // elas: com 0 dias o espaço sobrava e saía "Duração:  15h".
+  const partes=[days>0?days+'d':'', hrs>0?hrs+'h':''].filter(Boolean);
+  label.textContent='Duração: '+partes.join(' ');
+  warn.style.display=diffH>MAX_DAYS*24?'block':'none';
+}
+
+['bk-start-date','bk-end-date','bk-start-hour','bk-end-hour'].forEach(id=>{
+  document.addEventListener('change',e=>{if(e.target&&e.target.id===id)updateDurationLabel();});
+});
+
+function checkConflict(sd,sh,ed,eh,excId,eqId){
+  const newStart=chaveInstante(sd,sh);
+  const newEnd=chaveInstante(ed,eh);
+  for(const b of bookings){
+    if(b.id===excId)continue;
+    if((eqDaReserva(b))!==eqId)continue; // só conflita no mesmo equipamento
+    const bStart=inicioDaReserva(b);
+    const bEnd=fimDaReserva(b);
+    // Dois intervalos se cruzam quando cada um começa antes de o outro
+    // terminar. Fim exclusivo: quem sai às 12h e quem entra às 12h não
+    // conflitam.
+    if(newStart<bEnd&&newEnd>bStart)
+      return `Conflito com reserva de ${esc(b.user)}${b.lab?' ('+esc(b.lab)+')':''} no ${esc(eqInfo(eqId).name)}.`;
+  }
+  return null;
+}
+
+async function saveBooking(){
+  const eqId=document.getElementById('bk-equipment')?.value||currentEq;
+  const eqI=eqInfo(eqId);
+  const sd=document.getElementById('bk-start-date').value;
+  const sh=parseInt(document.getElementById('bk-start-hour').value)||0;
+  const ed=document.getElementById('bk-end-date').value;
+  const eh=parseInt(document.getElementById('bk-end-hour').value)||0;
+  const user=document.getElementById('bk-user').value;
+  const lab=document.getElementById('bk-lab').value.trim();
+  const notes=document.getElementById('bk-notes').value.trim();
+  const protein=document.getElementById('bk-protein').value.trim();
+  const readType=document.getElementById('bk-read-type').value;
+  const plate=document.getElementById('bk-plate').value;
+
+  if(!sd||!ed){showConflict('Informe as datas de início e fim.');return;}
+  if(!lab){showConflict('Informe o laboratório.');return;}
+  const newStart=new Date(sd+'T'+pad(sh)+':00');
+  const newEnd=new Date(ed+'T'+pad(eh)+':00');
+  if(!isFinite(newStart)||!isFinite(newEnd)){showConflict('Datas inválidas.');return;}
+  if(newEnd<=newStart){showConflict('Data/hora de fim deve ser após o início.');return;}
+  const diasDaReserva=(newEnd-newStart)/86400000;
+  if(diasDaReserva>MAX_DIAS_RESERVA){
+    showConflict(`Uma reserva não pode passar de ${MAX_DIAS_RESERVA} dias — esta tem `
+      +`${Math.round(diasDaReserva)}. Confira o ano das datas.`);
+    return;
+  }
+
+  const conflict=checkConflict(sd,sh,ed,eh,editingId,eqId);
+  if(conflict){showConflict(conflict);return;}
+
+  // Check user hour limit for new bookings (só equipamentos com hourLimit)
+  let isPending=false;
+  if(!editingId&&bookingType==='experimento'&&eqI.hourLimit){
+    const bUser=users.find(u=>u.name===user);
+    if(bUser){
+      const newStart=new Date(sd+'T'+pad(sh)+':00');
+      const newEnd=new Date(ed+'T'+pad(eh)+':00');
+      const newHours=(newEnd-newStart)/3600000;
+      const usedHours=getUserHoursThisMonth(bUser.id);
+      const limitHours=getUserLimit(bUser.id);
+      if(usedHours+newHours>limitHours){
+        const remaining=Math.max(0,limitHours-usedHours).toFixed(1);
+        if(!confirm(`Atenção: Limite mensal: ${usedHours.toFixed(1)}h usadas de ${limitHours}h.
+Esta reserva usa mais ${newHours.toFixed(1)}h (restam ${remaining}h).
+
+A reserva será salva como PENDENTE e precisará de aprovação do admin.
+
+Deseja continuar?`)){return;}
+        isPending=true;
+      }
+    }
+  }
+
+  const btn=document.getElementById('save-btn');
+  let _acao='';
+  btn.textContent='Salvando...';btn.disabled=true;
+  const _timeout=(p)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('Tempo esgotado. Verifique a conexão.')),12000))]);
+  try{
+    const donoDaReserva=users.find(u=>u.name===user);
+    const data={equipment:eqId,startDate:sd,startHour:sh,endDate:ed,endHour:eh,bookingType,user,
+      // uid do dono: o nome pode mudar, o uid não. As reservas antigas
+      // não têm este campo e continuam sendo encontradas pelo nome.
+      uid:donoDaReserva?donoDaReserva.id:(currentUser?.id||null),lab,protein:eqI.expFields?(protein||null):null,readType:eqI.expFields?(readType||null):null,plate:eqI.expFields?(plate||null):null,overnight:eqI.overnight?(document.getElementById('bk-overnight')?.checked||false):false,roomLightOff:document.getElementById('bk-room-light-off')?.checked||false,notes:notes||null,pending:isPending,updatedAt:new Date().toISOString()};
+    if(editingId){
+      await _timeout(db.collection('bookings').doc(editingId).update(data));
+      _acao='Reserva atualizada';
+    }else{
+      data.createdAt=new Date().toISOString();
+      await _timeout(db.collection('bookings').add(data));
+      _acao=isPending?'Reserva registrada — aguardando aprovação':'Reserva confirmada';
+      if(bookingType==='experimento'&&eqId==='varioskan'){
+        await incrementUsage();
+      }
+    }
+    closeModal();
+    if(_acao) toast(_acao, _acao.includes('aguardando')?'clock':'check');
+  }catch(err){showConflict('Erro: '+errMsg(err));}
+  finally{btn.textContent='Salvar';btn.disabled=false;}
+}
+
+async function deleteBooking(){
+  if(!editingId)return;
+  const alvo=bookings.find(b=>b.id===editingId);
+  const deOutraPessoa = alvo && alvo.user!==currentUser?.name;
+  if(!confirm(deOutraPessoa
+      ? `Excluir a reserva de ${alvo.user}?\n\nEla não é sua. A exclusão fica registrada com o seu nome, e a pessoa não é avisada automaticamente — avise você.`
+      : 'Excluir reserva? Esta ação não pode ser desfeita.'))return;
+  const btn=document.getElementById('del-btn');
+  const orig=btn.innerHTML;
+  btn.textContent='Excluindo...';btn.disabled=true;
+  try{
+    await Promise.race([
+      db.collection('bookings').doc(editingId).delete(),
+      new Promise((_,rej)=>setTimeout(()=>rej(new Error('Tempo esgotado. Verifique a conexão.')),10000))
+    ]);
+    // Rastro: excluir reserva de outra pessoa não pode ser anônimo.
+    // Sem isto, uma reserva simplesmente some e ninguém sabe quem apagou.
+    if(deOutraPessoa){
+      try{
+        await db.collection('log').add({
+          acao:'exclusao-de-reserva',
+          porNome:currentUser.name, porUid:currentUser.id,
+          donoDaReserva:alvo.user||null,
+          equipamento:alvo.equipment||null,
+          quando:`${alvo.startDate} ${pad(alvo.startHour||0)}h`,
+          em:new Date().toISOString()
+        });
+      }catch(e){ console.warn('log:',e); }
+    }
+    closeModal();
+    toast('Reserva excluída','trash');
+  }catch(err){
+    alert('Erro ao excluir: '+errMsg(err));
+  }finally{
+    btn.innerHTML=orig;btn.disabled=false;
+  }
+}
+
+function showConflict(msg){
+  const el=document.getElementById('conflict-alert');
+  el.innerHTML=`<div class="alert alert-danger">${msg}</div>`;
+  el.style.display='block';
+  el.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function closeModal(){hide('booking-modal');editingId=null;}
+
+// ═══════════════════════════════════
+// RESERVAS LIST
+// ═══════════════════════════════════
+let _st=null;
+function debounceSearch(){clearTimeout(_st);_st=setTimeout(renderReservas,250);}
+
+function selFP(el,v){
+  document.querySelectorAll('#panel-reservas .btn-sm').forEach(b=>b.style.cssText='');
+  el.style.borderColor='var(--purple)';el.style.color='var(--purple)';
+  activeFP=v;renderReservas();
+}
+
+function populateFilters(){
+  const fe=document.getElementById('f-eq');
+  if(fe&&fe.options.length<=1){
+    EQUIPMENTS.forEach(e=>{const o=document.createElement('option');o.value=e.id;o.textContent=e.name;fe.appendChild(o);});
+  }
+  const fu=document.getElementById('f-user');
+  if(fu.options.length>1)return;
+  users.forEach(u=>{const o=document.createElement('option');o.value=u.name;o.textContent=u.name+(u.lab?' ('+u.lab+')':'');fu.appendChild(o);});
+}
+
+function renderReservas(){
+  const uF=document.getElementById('f-user').value;
+  const lF=document.getElementById('f-lab').value;
+  const sF=document.getElementById('f-search').value.toLowerCase();
+  const today=fmtDate(new Date());
+
+  // Sync lab filter
+  const fl=document.getElementById('f-lab');
+  const curL=fl.value;
+  const labs=new Set(bookings.map(b=>b.lab).filter(Boolean));
+  fl.innerHTML='<option value="">Todos os laboratórios</option>'+[...labs].sort().map(l=>`<option value="${esc(l)}"${l===curL?' selected':''}>${esc(l)}</option>`).join('');
+
+  const eF=document.getElementById('f-eq')?.value||'';
+  let bks=[...bookings].sort((a,b)=>(b.startDate+pad(b.startHour||0)).localeCompare(a.startDate+pad(a.startHour||0)));
+  if(eF)bks=bks.filter(b=>(eqDaReserva(b))===eF);
+  if(uF)bks=bks.filter(b=>b.user===uF);
+  if(lF)bks=bks.filter(b=>b.lab===lF);
+  if(sF)bks=bks.filter(b=>JSON.stringify(b).toLowerCase().includes(sF));
+  if(activeFP==='future')bks=bks.filter(b=>b.endDate>=today);
+  else if(activeFP==='past')bks=bks.filter(b=>b.endDate<today);
+  else if(activeFP==='manut')bks=bks.filter(b=>b.bookingType==='manutencao');
+
+  const list=document.getElementById('reservas-list');
+  if(!bks.length){list.innerHTML=`<div class="empty-state">Nenhuma reserva encontrada.</div>`;return;}
+  list.innerHTML=bks.map(b=>{
+    const dur=getDuration(b);
+    return`<div class="reserva-item" onclick="openEdit('${b.id}')" style="${b.bookingType==='manutencao'?'border-left:3px solid var(--amber)':''}">
+      <div class="ri-top">
+        <span class="badge" style="background:${eqInfo(eqDaReserva(b)).color}22;color:${eqInfo(eqDaReserva(b)).color};font-weight:600">${eqInfo(eqDaReserva(b)).short}</span>
+        ${b.bookingType==='manutencao'?'<span class="badge badge-manut"><svg class="ico ico-sm"><use href="#i-wrench"/></svg> Manutenção</span>':''}
+        ${b.readType?`<span style="font-size:11px;color:var(--text2)">${esc(b.readType)}</span>`:''}
+        ${b.roomLightOff?'<span class="badge" style="background:#2a2a3a;color:#c8c8f0">'+ico('moon','ico-xs')+' Sala escura</span>':''}
+        ${b.overnight?'<span class="badge" style="background:#2a2a3a;color:#c8c8f0">'+ico('moon','ico-xs')+' Overnight</span>':''}
+        <span style="font-size:12px;font-weight:600;margin-left:auto">${fmtBR(b.startDate)} ${pad(b.startHour||0)}h → ${fmtBR(b.endDate)} ${pad(b.endHour||0)}h</span>
+      </div>
+      ${b.protein?`<div style="margin-bottom:3px"><span style="font-size:11px;background:var(--teal-light);color:var(--teal);padding:2px 7px;border-radius:4px">${ico('flask','ico-xs')} ${esc(b.protein)}</span></div>`:''}
+      <div class="ri-info">${ico('user','ico-xs')} ${esc(b.user)}${b.lab?' · <strong>'+esc(b.lab)+'</strong>':''} · ${dur}${b.notes?' · <em>'+esc(b.notes)+'</em>':''}</div>
+    </div>`;
+  }).join('');
+}
+
+function getDuration(b){
+  const start=new Date(b.startDate+'T'+pad(b.startHour||0)+':00');
+  const end=new Date(b.endDate+'T'+pad(b.endHour||0)+':00');
+  const h=Math.round((end-start)/3600000);
+  if(!isFinite(h)||h<=0)return'';
+  const d=Math.floor(h/24);const hr=h%24;
+  // O .trim() tira o espaço que sobrava em durações redondas: dois dias
+  // exatos saíam como "2d " com espaço no fim.
+  return((d>0?d+'d ':'')+(hr>0?hr+'h':'')).trim();
+}
+
+// ═══════════════════════════════════
+// STATUS
+// ═══════════════════════════════════
+function renderStatus(){renderUsage();renderUpcoming();}
+
+function renderUsage(){
+  const el=document.getElementById('usage-section');
+  const uses=usage.uses||0;
+  const limit=usage.limit||200;
+  const pct=Math.min(100,Math.round((uses/limit)*100));
+  const status=uses>=limit?'danger':uses>=(limit*0.8)?'warn':'ok';
+  const barColor=status==='danger'?'var(--red)':status==='warn'?'var(--amber)':'var(--purple)';
+  el.innerHTML=`
+    <div class="usage-wrap">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <strong style="font-size:14px">${ico('grid','ico-sm')} Contador de usos — Varioskan Lux</strong>
+        ${currentUser?.isAdmin?`<button class="btn btn-sm" onclick="resetUsage()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> Resetar</button>`:''}
+      </div>
+      <div style="font-size:32px;font-weight:700;color:${barColor}">${uses} <span style="font-size:14px;color:var(--text2);font-weight:400">de ${limit} usos</span></div>
+      <div class="usage-bar-track"><div class="usage-bar-fill" style="width:${pct}%;background:${barColor}"></div></div>
+      <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--text2)"><span>${pct}% utilizado</span><span>${limit-uses} restantes</span></div>
+      ${status==='danger'?`<div class="alert alert-danger" style="margin-top:8px">'+ico('warn','ico-xs')+' Limite atingido — verificação recomendada.</div>`:''}
+      ${status==='warn'?`<div class="alert alert-warn" style="margin-top:8px">'+ico('warn','ico-xs')+' Próximo do limite.</div>`:''}
+      ${usage.lastReset?`<div style="font-size:11px;color:var(--text3);margin-top:8px">Último reset: ${fmtBR(usage.lastReset.split('T')[0])} por ${usage.lastResetBy||'—'}</div>`:''}
+      ${currentUser?.isAdmin?`<div style="margin-top:10px"><button class="btn btn-sm" onclick="setUsageLimit()">${ico('sliders','ico-xs')} Ajustar limite</button></div>`:''}
+    </div>`;
+}
+
+function renderUpcoming(){
+  const today=fmtDate(new Date());
+  const bks=bookings.filter(b=>b.endDate>=today&&b.bookingType!=='manutencao').sort((a,b)=>(a.startDate+pad(a.startHour||0)).localeCompare(b.startDate+pad(b.startHour||0))).slice(0,10);
+  const el=document.getElementById('upcoming-list');
+  if(!bks.length){el.innerHTML=`<div class="empty-state">Nenhuma reserva futura.</div>`;return;}
+  el.innerHTML=bks.map(b=>`
+    <div class="reserva-item" onclick="openEdit('${b.id}')">
+      <div class="ri-top">
+        <span class="badge" style="background:${eqInfo(eqDaReserva(b)).color}22;color:${eqInfo(eqDaReserva(b)).color};font-weight:600">${eqInfo(eqDaReserva(b)).short}</span>
+        <strong style="font-size:12px">${fmtBR(b.startDate)} ${pad(b.startHour||0)}h</strong>
+        <span style="font-size:11px;color:var(--text3)">→ ${fmtBR(b.endDate)} ${pad(b.endHour||0)}h</span>
+        ${b.readType?`<span class="badge badge-exp">${esc(b.readType)}</span>`:''}
+        ${b.roomLightOff?'<span class="badge" style="background:#2a2a3a;color:#c8c8f0">'+ico('moon','ico-xs')+' Sala escura</span>':''}
+      </div>
+      <div class="ri-info">${ico('user','ico-xs')} ${esc(b.user)}${b.lab?' · <strong>'+esc(b.lab)+'</strong>':''} · ${getDuration(b)}</div>
+    </div>`).join('');
+}
+
+async function incrementUsage(){
+  const ref=db.collection('config').doc('usage');
+  const s=await ref.get();
+  if(s.exists)await ref.update({uses:firebase.firestore.FieldValue.increment(1),lastUsed:new Date().toISOString()});
+  else await ref.set({uses:1,limit:200,lastReset:null,lastResetBy:null,lastUsed:new Date().toISOString()});
+}
+async function resetUsage(){
+  if(!currentUser.isAdmin){alert('Só admins.');return;}
+  if(!confirm('Resetar contador?'))return;
+  try{
+    await withTimeout(db.collection('config').doc('usage').set({uses:0,limit:usage.limit||200,lastReset:new Date().toISOString(),lastResetBy:currentUser.name},{merge:true}),10000,'zerar o contador');
+    toast('Contador zerado','refresh');
+  }catch(err){ alert('Erro: '+errMsg(err)); }
+}
+async function setUsageLimit(){
+  const v=prompt(`Novo limite (atual: ${usage.limit||200}):`,usage.limit||200);
+  if(!v||isNaN(parseInt(v)))return;
+  try{
+    await withTimeout(db.collection('config').doc('usage').set({limit:parseInt(v)},{merge:true}),10000,'ajustar o limite');
+    toast('Limite atualizado','sliders');
+  }catch(err){ alert('Erro: '+errMsg(err)); }
+}
+
+// ═══════════════════════════════════
+// ADMIN
+// ═══════════════════════════════════
+// ═══════════════════════════════════
+// EQUIPAMENTOS — administração
+// ═══════════════════════════════════
+
+function renderAdminEquip(){
+  const el=document.getElementById('admin-eq-list');
+  if(!el) return;
+  if(!EQUIPMENTS.length){
+    el.innerHTML='<p style="font-size:13px;color:var(--text2)">Nenhum equipamento cadastrado. A agenda fica vazia até você adicionar o primeiro.</p>';
+    return;
+  }
+  const doBanco = _equipDoBanco;
+  el.innerHTML = (doBanco ? '' :
+      `<p style="font-size:12px;color:var(--amber);margin-bottom:10px">`
+      + `${ico('info','ico-xs')} Esta é a lista de partida, que vem no código. `
+      + `Ao salvar qualquer alteração, ela passa a valer do banco de dados.</p>`)
+    + EQUIPMENTS.map(e=>{
+    const n=bookings.filter(b=>(b.equipment||'')===e.id).length;
+    const marcas=[
+      e.overnight?`${ico('moon','ico-xs')} overnight até ${pad(e.overnightFreeHour)}h`:'',
+      e.hourLimit?`${ico('sliders','ico-xs')} ${e.horasMes}h/mês`:'',
+      e.expFields?`${ico('flask','ico-xs')} leitura/placa`:'',
+    ].filter(Boolean).join(' · ');
+    return `<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:.5px solid var(--border)">
+      <span style="width:10px;height:10px;border-radius:3px;background:${esc(e.color)};flex:none"></span>
+      <div style="flex:1;min-width:0">
+        <div style="font-size:13px;font-weight:500">${esc(e.name)}</div>
+        <div style="font-size:11px;color:var(--text3)">${esc(e.short)}${marcas?' · '+marcas:''} · ${n} reserva${n===1?'':'s'}</div>
+      </div>
+      <button class="btn btn-sm" onclick="openEqEdit('${jsq(e.id)}')">Editar</button>
+    </div>`;
+  }).join('');
+}
+
+function eqToggles(){
+  const ov=document.getElementById('eq-overnight').checked;
+  const hl=document.getElementById('eq-hourlimit').checked;
+  document.getElementById('eq-overnight-hora').style.display=ov?'block':'none';
+  document.getElementById('eq-horas-mes').style.display=hl?'block':'none';
+}
+
+function preencheEqModal(e){
+  const h=Array.from({length:24},(_,i)=>`<option value="${i}">${pad(i)}:00</option>`).join('');
+  document.getElementById('eq-free-hour').innerHTML=h;
+  document.getElementById('eq-id').value=e.id||'';
+  document.getElementById('eq-name').value=e.name||'';
+  document.getElementById('eq-short').value=e.short||'';
+  document.getElementById('eq-color').value=e.color||'#6C3FC5';
+  document.getElementById('eq-ordem').value=e.ordem||1;
+  document.getElementById('eq-overnight').checked=!!e.overnight;
+  document.getElementById('eq-free-hour').value=String(e.overnightFreeHour!=null?e.overnightFreeHour:9);
+  document.getElementById('eq-hourlimit').checked=!!e.hourLimit;
+  document.getElementById('eq-horas').value=e.horasMes||DEFAULT_LIMIT;
+  document.getElementById('eq-expfields').checked=!!e.expFields;
+  document.getElementById('eq-regras').value=e.regras||'';
+  document.getElementById('eq-error').style.display='none';
+  eqToggles();
+  show('eq-modal');
+}
+
+function openEqNew(){
+  document.getElementById('eq-modal-title').textContent='Novo equipamento';
+  document.getElementById('eq-del').style.display='none';
+  const prox=EQUIPMENTS.length?Math.max(...EQUIPMENTS.map(e=>e.ordem))+1:1;
+  preencheEqModal({ordem:prox, overnightFreeHour:9, horasMes:DEFAULT_LIMIT});
+}
+
+function openEqEdit(id){
+  const e=EQUIPMENTS.find(x=>x.id===id);
+  if(!e) return;
+  document.getElementById('eq-modal-title').textContent='Editar equipamento';
+  document.getElementById('eq-del').style.display='inline-flex';
+  preencheEqModal(e);
+}
+
+function erroEq(msg){
+  const el=document.getElementById('eq-error');
+  el.innerHTML=`<div class="alert alert-danger">${esc(msg)}</div>`;
+  el.style.display='block';
+}
+
+// Identificador do documento, derivado do nome. Fica legível no banco e
+// nas reservas antigas — 'termo-applied' diz algo, um código aleatório
+// não diria. Só vale para equipamento novo: mudar o id de um que já
+// existe largaria as reservas dele apontando para o nome velho.
+function idDoNome(nome){
+  const base=String(nome).normalize('NFD').replace(/[̀-ͯ]/g,'')
+    .toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,34);
+  return base||('eq-'+Date.now().toString(36));
+}
+
+async function saveEq(){
+  if(!currentUser?.isAdmin) return erroEq('Só administrador mexe no catálogo.');
+  const nome=document.getElementById('eq-name').value.trim();
+  if(nome.length<2) return erroEq('Dê um nome ao equipamento.');
+
+  let id=document.getElementById('eq-id').value;
+  const novo=!id;
+  if(novo){
+    id=idDoNome(nome);
+    if(EQUIPMENTS.some(e=>e.id===id)) id=id+'-'+Date.now().toString(36).slice(-3);
+  }
+
+  const dados={
+    name:nome,
+    short:(document.getElementById('eq-short').value.trim()||nome).slice(0,18),
+    color:document.getElementById('eq-color').value,
+    ordem:Math.max(1,Math.min(99,+document.getElementById('eq-ordem').value||1)),
+    overnight:document.getElementById('eq-overnight').checked,
+    overnightFreeHour:+document.getElementById('eq-free-hour').value,
+    hourLimit:document.getElementById('eq-hourlimit').checked,
+    horasMes:Math.max(1,Math.min(744,+document.getElementById('eq-horas').value||DEFAULT_LIMIT)),
+    expFields:document.getElementById('eq-expfields').checked,
+    regras:document.getElementById('eq-regras').value.trim().slice(0,400),
+    updatedAt:new Date().toISOString(),
+  };
+
+  try{
+    // Na primeira gravação, a coleção está vazia e a tela está mostrando
+    // a lista que vem no código. Gravar só o equipamento editado faria os
+    // outros três sumirem da agenda — o banco passaria a mandar, e nele
+    // só haveria um. Então a lista de partida inteira vai junto.
+    if(!_equipDoBanco){
+      const lote=db.batch();
+      EQUIPMENTS.forEach(e=>{
+        if(e.id===id) return;
+        const {id:_,...resto}=e;
+        lote.set(db.collection('equipment').doc(e.id),resto);
+      });
+      lote.set(db.collection('equipment').doc(id),dados);
+      await lote.commit();
+    } else {
+      await db.collection('equipment').doc(id).set(dados,{merge:!novo});
+    }
+    hide('eq-modal');
+    toast(novo?'Equipamento adicionado':'Equipamento atualizado');
+  }catch(err){
+    console.error(err);
+    erroEq('Não foi possível salvar: '+(err.message||err));
+  }
+}
+
+async function deleteEq(){
+  if(!currentUser?.isAdmin) return erroEq('Só administrador mexe no catálogo.');
+  const id=document.getElementById('eq-id').value;
+  const e=EQUIPMENTS.find(x=>x.id===id);
+  if(!e) return;
+
+  const n=bookings.filter(b=>(b.equipment||'')===id).length;
+  const futuras=bookings.filter(b=>(b.equipment||'')===id
+    && String(b.endDate||'')>=fmtDate(new Date())).length;
+
+  // Dizer quantas reservas ficam para trás, e principalmente quantas são
+  // FUTURAS, antes de excluir. Excluir um aparelho que alguém reservou
+  // para a semana que vem não avisa ninguém — a reserva simplesmente
+  // some da agenda.
+  let aviso=`Excluir "${e.name}"?`;
+  if(n) aviso+=`\n\nEle tem ${n} reserva${n===1?'':'s'} registrada${n===1?'':'s'}`
+    +(futuras?`, ${futuras} ainda por vir`:'')+'.';
+  aviso+='\n\nAs reservas não são apagadas, mas passam a aparecer como "Equipamento removido".';
+  if(futuras) aviso+='\nAvise quem tem reserva futura antes de excluir.';
+  if(!confirm(aviso)) return;
+
+  try{
+    if(!_equipDoBanco){
+      // Mesma armadilha de saveEq: a coleção ainda está vazia. Gravar a
+      // lista de partida SEM o excluído é o que faz a exclusão valer.
+      const lote=db.batch();
+      EQUIPMENTS.forEach(x=>{
+        if(x.id===id) return;
+        const {id:_,...resto}=x;
+        lote.set(db.collection('equipment').doc(x.id),resto);
+      });
+      await lote.commit();
+    } else {
+      await db.collection('equipment').doc(id).delete();
+    }
+    hide('eq-modal');
+    toast('Equipamento excluído');
+  }catch(err){
+    console.error(err);
+    erroEq('Não foi possível excluir: '+(err.message||err));
+  }
+}
+
+function renderAdmin(){
+  renderAdminEquip();
+  renderAdminLiberacao();
+  renderCardTelefones();
+  renderAdminUsers();
+  renderAdminPending();
+  renderAdminLimits();
+  renderAdminUsage();
+  renderAdminBk();
+}
+
+function renderAdminPending(){
+  const el=document.getElementById('admin-pending-list');
+  const pc=document.getElementById('pending-count');
+  const pending=bookings.filter(b=>b.pending);
+  if(pc) pc.textContent=pending.length?`${pending.length} aguardando`:'';
+  if(!pending.length){
+    el.innerHTML='<div class="empty-state">Nenhuma reserva pendente.</div>';
+    return;
+  }
+  el.innerHTML=pending.map(b=>`
+    <div style="background:var(--red-light);border:.5px solid var(--red);border-radius:var(--radius-sm);padding:10px 12px;margin-bottom:8px">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+        <span style="font-size:12px;font-weight:600">${ico('clock','ico-xs')} ${esc(b.user)}${b.lab?' ('+esc(b.lab)+')':''}</span>
+        <span style="font-size:11px;color:var(--text2);margin-left:auto">${fmtBR(b.startDate)} ${pad(b.startHour||0)}h → ${fmtBR(b.endDate)} ${pad(b.endHour||0)}h · ${getDuration(b)}</span>
+      </div>
+      ${b.readType?`<div style="font-size:11px;color:var(--text2);margin-bottom:6px">${esc(b.readType)}${b.plate?' · '+esc(b.plate):''}</div>`:''}
+      <div style="display:flex;gap:6px">
+        <button class="btn btn-sm btn-primary" onclick="approvePending('${b.id}')">${ico('check','ico-xs')} Aprovar</button>
+        <button class="btn btn-sm btn-danger" onclick="rejectPending('${b.id}','${jsq(b.user)}')">${ico('x','ico-xs')} Recusar</button>
+      </div>
+    </div>`).join('');
+}
+
+function renderAdminLimits(){
+  const el=document.getElementById('admin-limits-list');
+  if(!el)return;
+  const month=currentMonth();
+  const cab=document.getElementById('limites-mes');
+  if(cab) cab.textContent=new Date().toLocaleString('pt-BR',{month:'long',year:'numeric'});
+  const exp=document.getElementById('limites-explica');
+  if(exp) exp.textContent=`Limite padrão: ${DEFAULT_LIMIT}h/mês. As horas são somadas das `
+    +'próprias reservas, então cancelar uma reserva devolve as horas sozinho. '
+    +'Clique em "Ajustar" para definir um limite individual.';
+  const sorted=[...users].sort((a,b)=>a.name.localeCompare(b.name,'pt'));
+  if(!sorted.length){el.innerHTML='<div class="empty-state">Nenhum usuário cadastrado.</div>';return;}
+  el.innerHTML=sorted.map(u=>{
+    const used=getUserHoursThisMonth(u.id);
+    const limit=getUserLimit(u.id);
+    const pct=Math.min(100,Math.round((used/limit)*100));
+    const status=used>=limit?'danger':used>=(limit*0.8)?'warn':'ok';
+    const bc=status==='danger'?'var(--red)':status==='warn'?'var(--amber)':'var(--purple)';
+    return`<div style="padding:8px 0;border-bottom:.5px solid var(--border)">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+        <span style="font-size:13px;font-weight:500;flex:1">${esc(u.name)}${u.lab?' <span style="font-size:11px;color:var(--text2)">('+esc(u.lab)+')</span>':''}</span>
+        <span style="font-size:12px;color:${bc};font-weight:600">${used.toFixed(1)}h / ${limit}h</span>
+        <button class="btn btn-sm" style="font-size:11px;padding:3px 8px" onclick="setUserLimit('${u.id}','${jsq(u.name)}')">${ico('sliders','ico-xs')} Ajustar</button>
+      </div>
+      <div style="background:var(--bg3);border-radius:3px;height:6px;overflow:hidden">
+        <div style="width:${pct}%;height:100%;background:${bc};border-radius:3px;transition:width .3s"></div>
+      </div>
+      ${status==='danger'?`<div style="font-size:11px;color:var(--red);margin-top:3px">${ico('warn','ico-xs')} Limite atingido este mês</div>`:''}
+    </div>`;
+  }).join('');
+}
+
+function renderAdminUsers(){
+  const el=document.getElementById('admin-user-list');
+  if(!users.length){el.innerHTML='<div class="empty-state">Nenhum usuário cadastrado.</div>';return;}
+  el.innerHTML=[...users].sort((a,b)=>a.name.localeCompare(b.name,'pt')).map(u=>`
+    <div class="user-row">
+      <div class="avatar${u.isAdmin?' admin':''}">${esc(initials(u.name))}</div>
+      <span class="uname">${esc(u.name)}${u.lab?' <span style="font-size:11px;color:var(--text2)">('+esc(u.lab)+')</span>':''} <span style="font-size:11px;color:var(--text3)">${esc(u.email||'')}</span></span>
+      ${u.isAdmin?'<span class="admin-tag">Admin</span>':''}
+      ${estaLiberado(u)?'':'<span class="admin-tag" style="background:var(--amber-light);color:var(--amber)">Aguardando</span>'}
+      <button class="btn btn-sm" onclick="editUser('${u.id}')">Editar</button>
+      <button class="btn btn-sm" onclick="toggleAdmin('${u.id}',${!u.isAdmin})">${u.isAdmin?'- Admin':'+ Admin'}</button>
+      ${u.id!==currentUser.id?`<button class="btn btn-sm btn-danger" onclick="revokeAccess('${u.id}','${jsq(u.name)}')">Revogar</button>`:''}
+    </div>`).join('');
+}
+
+function renderAdminUsage(){
+  const el=document.getElementById('admin-usage');
+  const uses=usage.uses||0;const limit=usage.limit||200;
+  const pct=Math.min(100,Math.round((uses/limit)*100));
+  const bc=uses>=limit?'var(--red)':uses>=(limit*0.8)?'var(--amber)':'var(--purple)';
+  el.innerHTML=`<div style="font-size:13px;margin-bottom:6px">${uses}/${limit} usos (${pct}%)</div>
+    <div class="usage-bar-track"><div class="usage-bar-fill" style="width:${pct}%;background:${bc}"></div></div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn btn-sm btn-primary" onclick="resetUsage()"><svg class="ico ico-sm"><use href="#i-refresh"/></svg> Resetar</button>
+      <button class="btn btn-sm" onclick="setUsageLimit()">${ico('sliders','ico-xs')} Limite</button>
+    </div>`;
+}
+
+function renderAdminBk(){
+  const el=document.getElementById('admin-bk-list');
+  const bks=[...bookings].sort((a,b)=>(b.startDate+pad(b.startHour||0)).localeCompare(a.startDate+pad(a.startHour||0)));
+  if(!bks.length){el.innerHTML='<div class="empty-state">Nenhuma reserva registrada.</div>';return;}
+  el.innerHTML=bks.map(b=>`
+    <div class="reserva-item" onclick="openEdit('${b.id}')">
+      <div class="ri-top">
+        ${b.bookingType==='manutencao'?'<span class="badge badge-manut">'+ico('wrench','ico-xs')+'</span>':'<span class="badge badge-exp">'+ico('flask','ico-xs')+'</span>'}
+        <span style="font-size:12px;font-weight:600;margin-left:auto">${fmtBR(b.startDate)} ${pad(b.startHour||0)}h</span>
+      </div>
+      <div class="ri-info">${ico('user','ico-xs')} ${esc(b.user)}${b.lab?' · '+esc(b.lab):''} · ${getDuration(b)}</div>
+    </div>`).join('');
+}
+
+function editUser(uid){
+  const u=users.find(x=>x.id===uid);if(!u)return;
+  document.getElementById('eu-uid').value=uid;
+  document.getElementById('eu-name').textContent=u.name+(u.email?' · '+u.email:'');
+  document.getElementById('eu-lab').value=u.lab||'';
+  document.getElementById('eu-type').value=u.isExternal?'externo':'interno';
+  document.getElementById('eu-error').style.display='none';
+  show('edit-user-modal');
+}
+async function saveUserEdits(){
+  const uid=document.getElementById('eu-uid').value;
+  const lab=document.getElementById('eu-lab').value.trim();
+  const isExternal=document.getElementById('eu-type').value==='externo';
+  try{await db.collection('users').doc(uid).update({lab:lab||null,isExternal});document.getElementById('edit-user-modal').style.display='none';}
+  catch(err){showEl('eu-error',`<div class="alert alert-danger">Erro: ${esc(errMsg(err))}</div>`);}
+}
+async function toggleAdmin(uid,val){
+  if(!confirm(`${val?'Tornar':'Remover'} admin?`))return;
+  await db.collection('users').doc(uid).update({isAdmin:val});
+}
+async function revokeAccess(uid,name){
+  if(!confirm(`Revogar acesso de ${name}?`))return;
+  try{
+    await withTimeout(db.collection('users').doc(uid).delete(),10000,'revogar o acesso');
+    toast('Acesso revogado','trash');
+  }catch(err){ alert('Erro: '+errMsg(err)); }
+}
+
+// ═══════════════════════════════════
+// LIBERAÇÃO DE ACESSO
+// ═══════════════════════════════════
+// Quem tem e-mail fora dos domínios liberados fica aqui até um gestor
+// aprovar. Antes disso não enxerga reserva nenhuma — e quem garante isso
+// são as regras do Firestore, não esta tela.
+const aguardandoLiberacao = () => users.filter(u=>!estaLiberado(u));
+
+function renderAdminLiberacao(){
+  const el=document.getElementById('admin-liberacao-list');
+  if(!el) return;
+  const fila=aguardandoLiberacao().sort((a,b)=>String(a.createdAt||'').localeCompare(String(b.createdAt||'')));
+  const cnt=document.getElementById('liberacao-count');
+  if(cnt) cnt.textContent=fila.length?`${fila.length} aguardando`:'nenhuma';
+  const card=document.getElementById('card-liberacao');
+  // O card só aparece quando há alguém esperando: num laboratório onde
+  // todo mundo é da USP, ele nunca incomoda.
+  if(card) card.style.display=fila.length?'block':'none';
+  if(!fila.length){ el.innerHTML=''; return; }
+  // Botão de mutirão: no dia em que esta trava entra no ar, todo mundo
+  // que já usava o sistema com e-mail de fora cai na fila de uma vez.
+  // Liberar um por um seria trabalho à toa, e deixar a fila crescendo
+  // levaria o gestor a aprovar no automático — que é pior que não ter fila.
+  const antigos=fila.filter(u=>u.createdAt);
+  const mutirao = antigos.length>2
+    ? `<div style="margin-bottom:10px;padding-bottom:10px;border-bottom:.5px solid var(--border)">
+         <button class="btn btn-sm" onclick="liberarTodosAntigos()">
+           ${ico('check','ico-xs')} Liberar de uma vez os ${antigos.length} cadastros que já existiam
+         </button>
+         <div style="font-size:11px;color:var(--text2);margin-top:5px">
+           Use só na primeira vez, logo depois de ativar a liberação de acesso.
+           Depois disso, aprove um a um.
+         </div>
+       </div>` : '';
+  el.innerHTML=mutirao+fila.map(u=>`
+    <div class="pending-item">
+      <div style="flex:1;min-width:0">
+        <div style="font-size:13px;font-weight:600">${esc(u.name)}</div>
+        <div style="font-size:11px;color:var(--text2);overflow:hidden;text-overflow:ellipsis">
+          ${esc(u.email||'')}${u.lab?' · '+esc(u.lab):''}
+          ${u.createdAt?' · pediu em '+fmtBR(String(u.createdAt).slice(0,10)):''}
+        </div>
+      </div>
+      <button class="btn btn-sm btn-primary" onclick="liberarAcesso('${jsq(u.id)}')">${ico('check','ico-xs')} Liberar</button>
+      <button class="btn btn-sm btn-danger" onclick="revokeAccess('${jsq(u.id)}','${jsq(u.name)}')">${ico('x','ico-xs')} Recusar</button>
+    </div>`).join('');
+}
+
+// Libera em lote os cadastros que já existiam. Existe para o dia da
+// virada e para mais nada: a confirmação lista os nomes, porque aprovar
+// gente sem olhar é exatamente o que esta trava quer evitar.
+async function liberarTodosAntigos(){
+  if(!currentUser?.isAdmin) return;
+  const fila=aguardandoLiberacao().filter(u=>u.createdAt);
+  if(!fila.length) return;
+  const nomes=fila.map(u=>`  · ${u.name} (${u.email||'sem e-mail'})`).join('\n');
+  if(!confirm(`Liberar o acesso destas ${fila.length} pessoas?\n\n${nomes}\n\n`
+    +'Confira a lista: quem não for do laboratório não deveria estar aqui.')) return;
+  let ok=0, erros=0;
+  for(let i=0;i<fila.length;i+=400){
+    const lote=db.batch();
+    fila.slice(i,i+400).forEach(u=>lote.update(db.collection('users').doc(u.id),{
+      aprovado:true, aprovadoPor:currentUser.name, aprovadoEm:new Date().toISOString()
+    }));
+    try{ await withTimeout(lote.commit(),30000,'liberar os acessos');
+         ok+=Math.min(400,fila.length-i); }
+    catch(err){ erros++; console.error('liberação em lote:',err); }
+  }
+  toast(erros?`${ok} liberados, ${erros} lote(s) falharam`:`${ok} acessos liberados`,
+        erros?'warn':'check');
+}
+
+async function liberarAcesso(uid){
+  if(!currentUser?.isAdmin) return;
+  const u=users.find(x=>x.id===uid);
+  if(!u) return;
+  if(!confirm(`Liberar o acesso de ${u.name} (${u.email||'sem e-mail'})?\n\n`
+    +'A partir daí essa pessoa enxerga a agenda e pode fazer reservas.')) return;
+  try{
+    await withTimeout(db.collection('users').doc(uid).update({
+      aprovado:true, aprovadoPor:currentUser.name, aprovadoEm:new Date().toISOString()
+    }),10000,'liberar o acesso');
+    toast(`${u.name} liberado`,'check');
+  }catch(err){ alert('Erro: '+errMsg(err)); }
+}
+
+// ═══════════════════════════════════
+// ARQUIVAMENTO DE RESERVAS ANTIGAS
+// ═══════════════════════════════════
+// Guardar para sempre quem usou o quê, com que amostra e em que horário
+// não ajuda ninguém e aumenta o estrago de qualquer vazamento. O CSV sai
+// antes de apagar, então o histórico não se perde — só sai do banco.
+// O campo de telefone saiu do formulário, mas o que já foi gravado
+// continua no banco até alguém apagar. Guardar um dado que o sistema nem
+// coleta mais é só risco sem contrapartida.
+function renderCardTelefones(){
+  const card=document.getElementById('card-telefones');
+  if(!card) return;
+  const comTelefone=bookings.filter(b=>b.phone);
+  card.style.display=comTelefone.length?'block':'none';
+  const q=document.getElementById('tel-quantos');
+  if(q) q.textContent=String(comTelefone.length);
+}
+
+async function limparTelefones(){
+  if(!currentUser?.isAdmin) return;
+  const saida=document.getElementById('tel-resultado');
+  const alvo=bookings.filter(b=>b.phone);
+  if(!alvo.length) return;
+  if(!confirm(`Apagar o telefone de ${alvo.length} reserva(s)?\n\n`
+    +'O resto de cada reserva continua como está. Não dá para desfazer.')) return;
+  let ok=0, erros=0;
+  for(let i=0;i<alvo.length;i+=400){
+    const lote=db.batch();
+    alvo.slice(i,i+400).forEach(b=>lote.update(db.collection('bookings').doc(b.id),{
+      phone: firebase.firestore.FieldValue.delete()
+    }));
+    try{ await withTimeout(lote.commit(),30000,'apagar os telefones');
+         ok+=Math.min(400,alvo.length-i); }
+    catch(err){ erros++; console.error('limpeza de telefones:',err); }
+  }
+  saida.innerHTML=erros
+    ? `<div class="alert alert-danger">${ok} apagados, mas ${erros} lote(s) falharam.</div>`
+    : `<div class="alert alert-success">${ok} telefone(s) apagados.</div>`;
+}
+
+async function arquivarAntigas(){
+  if(!currentUser?.isAdmin) return;
+  const saida=document.getElementById('arq-resultado');
+  const diz=(cls,msg)=>{ saida.innerHTML=`<div class="alert ${cls}">${msg}</div>`; };
+  const meses=parseInt(document.getElementById('arq-meses').value,10)||24;
+  const corte=new Date(); corte.setMonth(corte.getMonth()-meses);
+  const limite=fmtDate(corte);
+  const antigas=bookings.filter(b=>String(b.endDate||b.startDate||'')<limite);
+  if(!antigas.length) return diz('alert-info',`Nenhuma reserva encerrada antes de ${fmtBR(limite)}.`);
+
+  if(!confirm(`${antigas.length} reserva(s) terminaram antes de ${fmtBR(limite)}.\n\n`
+    +'O CSV será baixado primeiro e em seguida elas serão apagadas do banco.\n\n'
+    +'Confira que o download terminou antes de confirmar a exclusão na próxima pergunta.')) return;
+
+  // Primeiro o CSV, depois a exclusão — nessa ordem, sempre.
+  const linhas=[['Equipamento','Data inicio','Hora inicio','Data fim','Hora fim','Duracao',
+                 'Tipo','Usuario','Laboratorio','Tipo de leitura','Placa',
+                 'Amostra','Observacoes']];
+  antigas.forEach(b=>{
+    const e=eqInfo(eqDaReserva(b));
+    linhas.push([e.name,fmtBR(b.startDate),pad(b.startHour||0)+'h',fmtBR(b.endDate),
+      pad(b.endHour||0)+'h',getDuration(b),
+      b.bookingType==='manutencao'?'Manutencao':'Experimento',
+      b.user||'',b.lab||'',b.readType||'',b.plate||'',b.protein||'',b.notes||'']);
+  });
+  baixarCSV(linhas,`arquivo_reservas_ate_${limite}.csv`);
+
+  if(!confirm(`O CSV com ${antigas.length} reserva(s) foi baixado?\n\n`
+    +'Só confirme se o arquivo estiver salvo. A exclusão não pode ser desfeita.')) {
+    return diz('alert-warn','Exclusão cancelada. O CSV baixado continua válido.');
+  }
+
+  diz('alert-info',`Apagando ${antigas.length}...`);
+  let apagadas=0, erros=0;
+  for(let i=0;i<antigas.length;i+=400){
+    const lote=db.batch();
+    antigas.slice(i,i+400).forEach(b=>lote.delete(db.collection('bookings').doc(b.id)));
+    try{ await withTimeout(lote.commit(),30000,'apagar as reservas antigas');
+         apagadas+=Math.min(400,antigas.length-i); }
+    catch(err){ erros++; console.error('arquivamento:',err); }
+  }
+  if(erros) diz('alert-danger',`${apagadas} apagadas, mas ${erros} lote(s) falharam.`);
+  else diz('alert-success',`${apagadas} reserva(s) arquivadas e removidas do banco.`);
+}
+
+// ═══════════════════════════════════
+// CSV
+// ═══════════════════════════════════
+function exportCSV(){
+  const rows=[['Equipamento','Data início','Hora início','Data fim','Hora fim','Duração','Tipo','Usuário','Laboratório','Tipo de leitura','Placa','Proteína/Amostra','Overnight','Luz da sala desligada','Observações']];
+  [...bookings].sort((a,b)=>a.startDate.localeCompare(b.startDate)).forEach(b=>{
+    const e=eqInfo(eqDaReserva(b));
+    rows.push([e.name,fmtBR(b.startDate),pad(b.startHour||0)+'h',fmtBR(b.endDate),pad(b.endHour||0)+'h',getDuration(b),b.bookingType==='manutencao'?'Manutenção':'Experimento',b.user||'',b.lab||'',b.readType||'',b.plate||'',b.protein||'',b.overnight?'Sim':'',b.roomLightOff?'Sim':'',b.notes||'']);
+  });
+  baixarCSV(rows,`varioskan_reservas_${fmtDate(new Date())}.csv`);
+}
+
+// A apóstrofe à frente de =, +, - e @ impede que a planilha leia um nome
+// como fórmula, que é por onde passa a injeção em CSV. O BOM faz o Excel
+// brasileiro abrir em UTF-8.
+function baixarCSV(linhas,nomeArquivo){
+  const csv='\uFEFF'+linhas.map(r=>r.map(c=>{
+    let v=String(c==null?'':c);
+    if(/^[=+\-@\t\r]/.test(v)) v="'"+v;
+    return '"'+v.replace(/"/g,'""')+'"';
+  }).join(',')).join('\r\n');
+  const a=document.createElement('a');
+  a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
+  a.download=nomeArquivo;a.click();
+}
+
+// ═══════════════════════════════════
+// UTILS
+// ═══════════════════════════════════
+function fmtDate(d){return`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;}
+function fmtBR(s){if(!s)return'';const[y,m,d]=s.split('-');return`${d}/${m}/${y}`;}
+function pad(n){return String(n).padStart(2,'0');}
+function initials(n){return(n||'?').split(' ').map(x=>x[0]).join('').toUpperCase().slice(0,2);}
+function show(id){document.getElementById(id).style.display='block';}
+function hide(id){document.getElementById(id).style.display='none';}
+function showEl(id,html){const el=document.getElementById(id);el.innerHTML=html;el.style.display='block';}
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    if(document.getElementById('booking-modal').style.display!=='none')closeModal();
+    if(document.getElementById('edit-user-modal').style.display!=='none')hide('edit-user-modal');
+    if(document.getElementById('profile-modal').style.display!=='none')hide('profile-modal');
+  }
+});
+</script>
+</body>
+</html>
